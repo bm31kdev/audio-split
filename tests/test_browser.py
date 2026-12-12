@@ -545,6 +545,24 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     expect(region).to_be_visible()
     expect(region).to_have_attribute("aria-label", re.compile(r"0:00.5.*0:01.5"))
     expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
+    start_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="start"]')
+    end_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="end"]')
+    expect(start_time).to_be_visible()
+    expect(start_time).to_have_attribute("aria-label", "Début de la sélection, en secondes")
+    start_time.fill("0.75")
+    start_time.press("Enter")
+    end_time.fill("1.75")
+    end_time.press("Enter")
+    typed_selection = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert typed_selection["startSeconds"] == pytest.approx(0.75)
+    assert typed_selection["endSeconds"] == pytest.approx(1.75)
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
     expect(region.locator(".region-selection-left")).to_be_visible()
     expect(region.locator(".region-selection-right")).to_be_visible()
     start_handle = region.locator('[data-region-selection-handle="start"]')

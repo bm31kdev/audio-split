@@ -398,6 +398,8 @@ export function updateRegionSelection(name) {
   if (!buffer || !selection) {
     region.hidden = true;
     region.removeAttribute('aria-label');
+    const timeControls = document.querySelector(`[data-selection-time-controls="${name}"]`);
+    if (timeControls) timeControls.hidden = true;
     return;
   }
   const { startRatio, endRatio } = timelineSelectionBounds(selection, buffer.duration);
@@ -413,6 +415,19 @@ export function updateRegionSelection(name) {
   if (label) label.textContent = `${startLabel} — ${endLabel}`;
   const startHandle = region.querySelector('[data-region-selection-handle="start"]');
   const endHandle = region.querySelector('[data-region-selection-handle="end"]');
+  const timeControls = document.querySelector(`[data-selection-time-controls="${name}"]`);
+  const startInput = timeControls?.querySelector('[data-selection-time-boundary="start"]');
+  const endInput = timeControls?.querySelector('[data-selection-time-boundary="end"]');
+  if (timeControls) timeControls.hidden = false;
+  if (startInput) {
+    startInput.max = String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate));
+    if (document.activeElement !== startInput) startInput.value = selection.startSeconds.toFixed(6);
+  }
+  if (endInput) {
+    endInput.min = String(Math.min(buffer.duration, selection.startSeconds + 1 / buffer.sampleRate));
+    endInput.max = String(buffer.duration);
+    if (document.activeElement !== endInput) endInput.value = selection.endSeconds.toFixed(6);
+  }
   if (startHandle) {
     startHandle.setAttribute('aria-valuemax', String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate)));
     startHandle.setAttribute('aria-valuenow', String(selection.startSeconds));
@@ -850,6 +865,31 @@ function startAutomationDrag(event, canvas) {
   try { canvas.setPointerCapture(event.pointerId); } catch {}
 }
 function bindRegionSelectionHandles() {
+  document.querySelectorAll('[data-selection-time-boundary]').forEach(input => {
+    if (input.dataset.bound === 'true') return;
+    input.dataset.bound = 'true';
+    const name = input.closest('[data-selection-time-controls]')?.dataset.selectionTimeControls;
+    const boundary = input.dataset.selectionTimeBoundary;
+    if (!name || (boundary !== 'start' && boundary !== 'end')) return;
+    input.addEventListener('change', () => {
+      const buffer = tracks[name], selection = timelineSelections.get(name);
+      if (!buffer || !selection) return;
+      if (!input.checkValidity()) {
+        input.reportValidity();
+        updateRegionSelection(name);
+        return;
+      }
+      const seconds = Math.round(Number(input.value) * buffer.sampleRate) / buffer.sampleRate;
+      const next = moveTimelineSelectionBoundary(
+        selection,
+        boundary,
+        seconds,
+        buffer.duration,
+        1 / buffer.sampleRate,
+      );
+      setTimelineSelection(name, next.startSeconds, next.endSeconds);
+    });
+  });
   document.querySelectorAll('[data-region-selection-handle]').forEach(handle => {
     if (handle.dataset.bound === 'true') return;
     handle.dataset.bound = 'true';

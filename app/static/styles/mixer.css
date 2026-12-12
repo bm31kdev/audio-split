@@ -77,6 +77,10 @@
 .track-quick-controls { display: flex; width: 118px; align-items: center; justify-content: center; gap: 5px; }
 .pan-curves-trigger[hidden] { display: none; }
 .automation-tools .remove-point { width: 26px; min-height: 26px; flex: 0 0 auto; padding: 0; color: #ffae9b; }
+.timeline-selection-time-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.timeline-selection-time-controls[hidden] { display: none; }
+.timeline-selection-time-controls label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.timeline-selection-time-controls input { width: 76px; min-height: 25px; padding: 2px 4px; color: var(--text); background: #181a21; border: 1px solid #343945; border-radius: 5px; font: 10px Consolas, 'Courier New', monospace; }
 .wave-area .waveform.is-drop-target { outline: 2px dashed var(--lime); outline-offset: -4px; filter: brightness(1.2); }
 .region-selection { position: absolute; z-index: 7; top: 0; height: 116px; pointer-events: none; background: rgb(215 255 84 / 12%); border-top: 1px solid rgb(215 255 84 / 65%); border-bottom: 1px solid rgb(215 255 84 / 65%); }
 .region-selection[hidden] { display: none; }
