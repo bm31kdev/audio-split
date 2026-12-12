@@ -527,12 +527,16 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
       return {
         zoomOut: height('[data-timeline-zoom-out]'),
         zoomIn: height('[data-timeline-zoom-in]'),
+        selectAll: height('[data-selection-all]'),
+        clearSelection: height('[data-selection-clear]'),
         pan: height('[data-select-automation-lane][data-lane="pan"]'),
         volume: height('[data-select-automation-lane][data-lane="volume"]'),
       };
     }""")
     assert control_heights["zoomOut"] == control_heights["pan"] == control_heights["volume"]
     assert control_heights["zoomIn"] == control_heights["pan"]
+    assert control_heights["selectAll"] == control_heights["pan"]
+    assert control_heights["clearSelection"] == control_heights["pan"]
     zoom_out.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
     expect(zoom_out).to_be_disabled()
