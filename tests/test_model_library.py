@@ -1,3 +1,6 @@
+import hashlib
+import io
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,6 +35,20 @@ def test_model_catalog_reports_shared_downloaded_weights(monkeypatch, tmp_path):
 def test_unknown_model_has_no_checkpoint_paths():
     with pytest.raises(ValueError, match="Unknown separation model"):
         model_library._checkpoint_paths("unknown")
+
+
+def test_checkpoint_download_checks_hash_suffix_from_demucs_filename(monkeypatch, tmp_path):
+    content = b"valid checkpoint"
+    expected_hash = hashlib.sha256(content).hexdigest()[:8]
+    assert expected_hash != "deadbeef"
+    destination = tmp_path / f"deadbeef-{expected_hash}.th"
+    response = io.BytesIO(content)
+    response.headers = {"Content-Length": str(len(content))}
+    monkeypatch.setattr(model_library, "urlopen", lambda *_args, **_kwargs: response)
+
+    model_library._download_checkpoint("https://example.test/checkpoint.th", destination, lambda *_args: None)
+
+    assert destination.read_bytes() == content
 
 
 def test_model_removal_preserves_checkpoints_shared_with_other_models(monkeypatch, tmp_path):

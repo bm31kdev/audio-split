@@ -127,7 +127,7 @@ def list_engines() -> list[dict[str, object]]:
 
 
 def _download_checkpoint(url: str, destination: Path, on_progress) -> None:
-    expected_hash = destination.name.split("-", 1)[0]
+    expected_hash = destination.stem.rsplit("-", 1)[-1]
     partial = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.partial")
     digest = hashlib.sha256()
     received = 0
