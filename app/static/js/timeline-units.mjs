@@ -116,3 +116,17 @@ export function getNextTimelineZoom(currentZoom, direction) {
   const nextIndex = Math.max(0, Math.min(TIMELINE_ZOOM_STEPS.length - 1, currentIndex + direction));
   return TIMELINE_ZOOM_STEPS[nextIndex];
 }
+
+export function timelineSelectionBounds(selection, durationSeconds) {
+  assertFinite(durationSeconds, 'durationSeconds');
+  if (!selection || typeof selection !== 'object') throw new TypeError('selection must be an object.');
+  assertFinite(selection.startSeconds, 'startSeconds');
+  assertFinite(selection.endSeconds, 'endSeconds');
+  if (durationSeconds <= 0) throw new RangeError('durationSeconds must be greater than zero.');
+  if (selection.startSeconds < 0 || selection.endSeconds <= selection.startSeconds) {
+    throw new RangeError('A timeline selection must have a non-negative start and a later end.');
+  }
+  const startRatio = Math.max(0, Math.min(1, selection.startSeconds / durationSeconds));
+  const endRatio = Math.max(startRatio, Math.min(1, selection.endSeconds / durationSeconds));
+  return Object.freeze({ startRatio, endRatio });
+}

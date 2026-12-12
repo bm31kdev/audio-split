@@ -150,3 +150,16 @@ test('moves through visible timeline zoom steps in either direction', async () =
   assert.equal(getNextTimelineZoom(1, -1), 1);
   assert.throws(() => getNextTimelineZoom(1, 0), RangeError);
 });
+
+test('maps region selection bounds to visible timeline ratios', async () => {
+  const { createTimelineSelection, timelineSelectionBounds } = await import(unitsUrl.href);
+
+  const bounds = timelineSelectionBounds(createTimelineSelection(30, 90), 120);
+  assert.deepEqual(bounds, { startRatio: 0.25, endRatio: 0.75 });
+  assert.equal(Object.isFrozen(bounds), true);
+  assert.deepEqual(
+    timelineSelectionBounds(createTimelineSelection(150, 180), 120),
+    { startRatio: 1, endRatio: 1 },
+  );
+  assert.throws(() => timelineSelectionBounds(createTimelineSelection(1, 2), 0), RangeError);
+});

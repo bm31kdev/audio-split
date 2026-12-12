@@ -525,6 +525,22 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     zoom_out.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
     expect(zoom_out).to_be_disabled()
+
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
+    region = page.locator('[data-region-selection="vocals"]')
+    expect(region).to_be_visible()
+    expect(region).to_have_attribute("aria-label", re.compile(r"0:00.5.*0:01.5"))
+    expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
+    expect(region.locator(".region-selection-left")).to_be_visible()
+    expect(region.locator(".region-selection-right")).to_be_visible()
+    page.evaluate("""async () => {
+      const { clearTimelineSelection } = await import('/static/js/audio-engine.js');
+      clearTimelineSelection('vocals');
+    }""")
+    expect(region).to_be_hidden()
     zoom_in.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
 

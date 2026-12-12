@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, timelineTickStep } from './timeline-units.mjs';
+import { calculateZoomScrollLeft, createTimelineSelection, formatTimelineTick, getNextTimelineZoom, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -46,6 +46,7 @@ export function getSaturationTarget() { return saturationTarget; }
 export function getWidthTarget() { return widthTarget; }
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
 let draggedPlayhead = null, playheadPointerId = null, automationDragState = null;
+const timelineSelections = new Map();
 const taskIsland = createTaskIsland({
   $,
   timelineDuration,
@@ -369,6 +370,49 @@ export function schedulePan(panner, name, cfg, startAt, offset = 0, remainingDur
   }
   panner.pan.setValueCurveAtTime(curve, curveStartAt, curveDuration);
 }
+export function setTimelineSelection(name, startSeconds, endSeconds) {
+  if (!tracks[name]) return false;
+  const selection = endSeconds === null
+    ? null
+    : createTimelineSelection(startSeconds, endSeconds);
+  if (selection) timelineSelections.set(name, selection);
+  else timelineSelections.delete(name);
+  updateRegionSelection(name);
+  return true;
+}
+
+export function getTimelineSelection(name) {
+  const selection = timelineSelections.get(name);
+  return selection ? { ...selection } : null;
+}
+
+export function clearTimelineSelection(name) {
+  return setTimelineSelection(name, null, null);
+}
+
+export function updateRegionSelection(name) {
+  const region = document.querySelector(`[data-region-selection="${name}"]`);
+  if (!region) return;
+  const buffer = tracks[name];
+  const selection = timelineSelections.get(name);
+  if (!buffer || !selection) {
+    region.hidden = true;
+    region.removeAttribute('aria-label');
+    return;
+  }
+  const { startRatio, endRatio } = timelineSelectionBounds(selection, buffer.duration);
+  const left = `${startRatio * 100}%`;
+  const width = `${Math.max(0, (endRatio - startRatio) * 100)}%`;
+  region.style.left = left;
+  region.style.width = width;
+  region.hidden = false;
+  const startLabel = formatTimelineTick(selection.startSeconds, 0.1);
+  const endLabel = formatTimelineTick(selection.endSeconds, 0.1);
+  region.setAttribute('aria-label', t('timeline.regionSelectionBounds', { start: startLabel, end: endLabel }));
+  const label = region.querySelector('[data-region-selection-label]');
+  if (label) label.textContent = `${startLabel} — ${endLabel}`;
+}
+
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
   const canvas = document.querySelector(`[data-waveform="${name}"]`), ratio = devicePixelRatio || 1;
@@ -415,6 +459,7 @@ export function drawWaveform(name, buffer) {
       ctx.strokeStyle = '#111318'; ctx.lineWidth = 1.5; ctx.stroke();
     });
   }
+  updateRegionSelection(name);
 }
 export function setTimelineTrackZoom(track, zoomLevel, anchorRatio) {
   const waveArea = track?.querySelector('.wave-area');
