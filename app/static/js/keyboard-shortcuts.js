@@ -10,6 +10,9 @@ export const SHORTCUT_DEFAULTS = Object.freeze({
   seekForward30: 'Shift+ArrowRight',
   goToStart: 'Home',
   goToEnd: 'End',
+  zoomIn: 'ArrowUp',
+  zoomOut: 'ArrowDown',
+  zoomReset: 'Digit0',
   vocalCut: 'KeyR',
   vocalRestore: 'KeyV',
 });

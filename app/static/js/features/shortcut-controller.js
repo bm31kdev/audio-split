@@ -1,10 +1,11 @@
 import {
   $, tracks, automationByTrack, audioCtx, playStartedAt, playheadOffset,
   playing, paused, status, stemInfo, automationValue, refreshAutomation,
-  playMix, seekMix, timelineDuration,
+  playMix, seekMix, timelineDuration, setTimelineTrackZoom,
 } from '../audio-engine.js';
 import { formatShortcut, getShortcutAction, getShortcutBindings, getShortcutVolumeTargets } from '../keyboard-shortcuts.js';
 import { getLanguage, t } from '../i18n.js';
+import { getNextTimelineZoom } from '../timeline-units.mjs';
 
 export function createShortcutController({ state, deps }) {
   const { markProjectDirty } = deps;
@@ -34,7 +35,25 @@ export function createShortcutController({ state, deps }) {
     if (document.querySelector('.fx-modal[aria-hidden="false"], .language-modal[aria-hidden="false"], .changelog-modal[aria-hidden="false"], .interaction-modal[aria-hidden="false"], .key-modal[aria-hidden="false"]')) return;
     if ($('#studioPage')?.classList.contains('hidden') || $('#mixer')?.classList.contains('hidden') || !Object.keys(tracks).length) return;
 
-    if (action === 'vocalCut' || action === 'vocalRestore') {
+    if (action === 'zoomIn' || action === 'zoomOut' || action === 'zoomReset') {
+      event.preventDefault();
+      if (state.lastPointerPosition) rememberActiveTrack({ target: document.elementFromPoint(state.lastPointerPosition.x, state.lastPointerPosition.y) });
+      const trackName = state.activeTrackName;
+      const track = trackName ? document.querySelector(`[data-track="${trackName}"]`) : null;
+      if (!track) {
+        status(t('timeline.zoomTrackRequired'), true);
+        return;
+      }
+      const current = Number(track.dataset.timelineZoom || 1);
+      const next = action === 'zoomReset'
+        ? 1
+        : getNextTimelineZoom(current, action === 'zoomIn' ? 1 : -1);
+      if (setTimelineTrackZoom(track, next)) {
+        status(next === 1
+          ? t('timeline.zoomResetDone')
+          : t('timeline.zoomChanged', { level: Math.round(next * 100) }));
+      }
+    } else if (action === 'vocalCut' || action === 'vocalRestore') {
       event.preventDefault();
       if (!playing || paused || !audioCtx) { state.trackCutStart = null; return; }
       const isRestore = action === 'vocalRestore';

@@ -416,6 +416,44 @@ export function drawWaveform(name, buffer) {
     });
   }
 }
+export function setTimelineTrackZoom(track, zoomLevel, anchorRatio) {
+  const waveArea = track?.querySelector('.wave-area');
+  if (!waveArea) return false;
+  const current = Number(track.dataset.timelineZoom || 1);
+  const next = Math.max(1, Math.min(4, Number(zoomLevel)));
+  if (!Number.isFinite(next) || next === current) return false;
+  const previousWidth = Math.max(waveArea.scrollWidth, 1);
+  const viewportPointerOffset = anchorRatio === undefined
+    ? waveArea.clientWidth / 2
+    : Math.max(0, Math.min(waveArea.clientWidth, anchorRatio * previousWidth - waveArea.scrollLeft));
+  const ratio = anchorRatio === undefined
+    ? (waveArea.scrollLeft + waveArea.clientWidth / 2) / previousWidth
+    : anchorRatio;
+  track.dataset.timelineZoom = String(next);
+  track.classList.toggle('is-timeline-zoomed', next > 1);
+  const content = track.querySelector('[data-wave-content]');
+  if (content) content.style.width = next > 1 ? `${next * 100}%` : '';
+  const controls = track.querySelector('.automation-tools');
+  if (controls) controls.style.width = next > 1 ? `${waveArea.clientWidth}px` : '';
+  track.querySelector('[data-timeline-zoom-out]')?.toggleAttribute('disabled', next <= 1);
+  track.querySelector('[data-timeline-zoom-in]')?.toggleAttribute('disabled', next >= 4);
+  requestAnimationFrame(() => {
+    const name = track.dataset.track, buffer = tracks[name];
+    if (!track.isConnected) return;
+    if (buffer) drawWaveform(name, buffer);
+    waveArea.scrollLeft = calculateZoomScrollLeft({
+      scrollLeft: waveArea.scrollLeft,
+      viewportWidth: waveArea.clientWidth,
+      pointerOffset: viewportPointerOffset,
+      previousContentWidth: previousWidth,
+      nextContentWidth: waveArea.scrollWidth,
+      anchorRatio: ratio,
+    });
+    updatePlayheads();
+  });
+  return true;
+}
+
 export function bindTrackTimelineZoom() {
   const tracksRoot = $('#tracks');
   if (!tracksRoot) return;
