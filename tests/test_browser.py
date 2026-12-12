@@ -522,6 +522,17 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     zoom_in = page.locator('[data-timeline-zoom-in="vocals"]')
     expect(zoom_out).to_be_visible()
     expect(zoom_in).to_be_visible()
+    control_heights = page.locator('[data-track="vocals"]').evaluate("""track => {
+      const height = selector => track.querySelector(selector).getBoundingClientRect().height;
+      return {
+        zoomOut: height('[data-timeline-zoom-out]'),
+        zoomIn: height('[data-timeline-zoom-in]'),
+        pan: height('[data-select-automation-lane][data-lane="pan"]'),
+        volume: height('[data-select-automation-lane][data-lane="volume"]'),
+      };
+    }""")
+    assert control_heights["zoomOut"] == control_heights["pan"] == control_heights["volume"]
+    assert control_heights["zoomIn"] == control_heights["pan"]
     zoom_out.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
     expect(zoom_out).to_be_disabled()
