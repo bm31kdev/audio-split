@@ -543,6 +543,28 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     }""")
     region = page.locator('[data-region-selection="vocals"]')
     expect(region).to_be_visible()
+    select_all = page.locator('[data-selection-all="vocals"]')
+    clear_selection = page.locator('[data-selection-clear="vocals"]')
+    expect(select_all).to_have_attribute("aria-label", "Tout sélectionner sur la piste Voix")
+    live_status = page.locator("#status")
+    expect(live_status).to_have_attribute("aria-live", "polite")
+    select_all.click()
+    all_selection = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert all_selection["startSeconds"] == pytest.approx(0)
+    assert all_selection["endSeconds"] == pytest.approx(3)
+    expect(page.locator("#statusText")).to_contain_text("est sélectionnée")
+    clear_selection.click()
+    expect(region).to_be_hidden()
+    expect(page.locator("#statusText")).to_contain_text("Sélection effacée")
+    clear_selection.click()
+    expect(page.locator("#statusText")).to_contain_text("Aucune sélection active")
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
     expect(region).to_have_attribute("aria-label", re.compile(r"0:00.5.*0:01.5"))
     expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
     start_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="start"]')

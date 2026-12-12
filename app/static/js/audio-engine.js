@@ -390,6 +390,12 @@ export function clearTimelineSelection(name) {
   return setTimelineSelection(name, null, null);
 }
 
+export function selectEntireTimeline(name) {
+  const buffer = tracks[name];
+  if (!buffer || buffer.duration <= 0) return false;
+  return setTimelineSelection(name, 0, buffer.duration);
+}
+
 export function updateRegionSelection(name) {
   const region = document.querySelector(`[data-region-selection="${name}"]`);
   if (!region) return;
@@ -997,6 +1003,25 @@ function bindRegionSelectionHandles() {
   });
 }
 export function bindAutomation() {
+  document.querySelectorAll('[data-selection-all]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.selectionAll;
+      if (!selectEntireTimeline(name)) return;
+      status(t('timeline.selectAllAnnounced', { track: t(stemInfo[name].titleKey) }));
+    });
+  });
+  document.querySelectorAll('[data-selection-clear]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.selectionClear;
+      if (!tracks[name]) return;
+      if (!timelineSelections.has(name)) {
+        status(t('timeline.selectionAlreadyClear', { track: t(stemInfo[name].titleKey) }));
+        return;
+      }
+      clearTimelineSelection(name);
+      status(t('timeline.selectionClearedAnnounced', { track: t(stemInfo[name].titleKey) }));
+    });
+  });
   document.querySelectorAll('[data-waveform]').forEach(canvas => {
     canvas.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging || automationDragging || regionSelectionDragState) return;
