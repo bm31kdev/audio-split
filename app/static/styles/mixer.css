@@ -71,6 +71,7 @@
 .timeline-selection-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
 .automation-tools .timeline-selection-actions button.audio-button { height: 25px; min-height: 25px; padding: 0 7px; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; line-height: 1; }
 .timeline-selection-actions button:hover { color: var(--lime); border-color: #596c38; background: #202816; }
+.timeline-selection-actions button:disabled { opacity: .42; cursor: not-allowed; }
 .automation-lanes { display: flex; min-width: 0; flex: 1; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
 .automation-lanes::-webkit-scrollbar { display: none; }
 .automation-time { flex: 0 0 auto; color: var(--text); }

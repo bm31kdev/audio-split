@@ -529,6 +529,7 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
         zoomIn: height('[data-timeline-zoom-in]'),
         selectAll: height('[data-selection-all]'),
         clearSelection: height('[data-selection-clear]'),
+        syncSelection: height('[data-selection-sync]'),
         pan: height('[data-select-automation-lane][data-lane="pan"]'),
         volume: height('[data-select-automation-lane][data-lane="volume"]'),
       };
@@ -537,6 +538,7 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     assert control_heights["zoomIn"] == control_heights["pan"]
     assert control_heights["selectAll"] == control_heights["pan"]
     assert control_heights["clearSelection"] == control_heights["pan"]
+    assert control_heights["syncSelection"] == control_heights["pan"]
     zoom_out.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
     expect(zoom_out).to_be_disabled()
@@ -547,6 +549,50 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     }""")
     region = page.locator('[data-region-selection="vocals"]')
     expect(region).to_be_visible()
+    sync_selection = page.locator('[data-selection-sync="vocals"]')
+    expect(sync_selection).to_be_enabled()
+    sync_selection.click()
+    synced_range = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('accompaniment');
+    }""")
+    assert synced_range["startSeconds"] == pytest.approx(0.5)
+    assert synced_range["endSeconds"] == pytest.approx(1.5)
+    expect(page.locator("#statusText")).to_contain_text("Pistes synchronisées : 1")
+    clipped_sync = page.evaluate("""async () => {
+      const { tracks, setTimelineSelection, synchronizeTimelineSelection, getTimelineSelection } =
+        await import('/static/js/audio-engine.js');
+      const accompaniment = tracks.accompaniment;
+      try {
+        tracks.accompaniment = { duration: 1, sampleRate: accompaniment.sampleRate };
+        setTimelineSelection('vocals', 0.5, 1.5);
+        const result = synchronizeTimelineSelection('vocals');
+        return { result, selection: getTimelineSelection('accompaniment') };
+      } finally {
+        tracks.accompaniment = accompaniment;
+        setTimelineSelection('accompaniment', 0.5, 1.5);
+      }
+    }""")
+    assert clipped_sync["result"] == {"synced": 1, "skipped": 0}
+    assert clipped_sync["selection"]["startSeconds"] == pytest.approx(0.5)
+    assert clipped_sync["selection"]["endSeconds"] == pytest.approx(1)
+    skipped_sync = page.evaluate("""async () => {
+      const { tracks, setTimelineSelection, synchronizeTimelineSelection, getTimelineSelection } =
+        await import('/static/js/audio-engine.js');
+      const accompaniment = tracks.accompaniment;
+      try {
+        tracks.accompaniment = { duration: 0.25, sampleRate: accompaniment.sampleRate };
+        setTimelineSelection('vocals', 0.5, 1.5);
+        const result = synchronizeTimelineSelection('vocals');
+        return { result, selection: getTimelineSelection('accompaniment') };
+      } finally {
+        tracks.accompaniment = accompaniment;
+        setTimelineSelection('accompaniment', 0.5, 1.5);
+      }
+    }""")
+    assert skipped_sync["result"] == {"synced": 0, "skipped": 1}
+    assert skipped_sync["selection"]["startSeconds"] == pytest.approx(0.5)
+    assert skipped_sync["selection"]["endSeconds"] == pytest.approx(1.5)
     select_all = page.locator('[data-selection-all="vocals"]')
     clear_selection = page.locator('[data-selection-clear="vocals"]')
     expect(select_all).to_have_attribute("aria-label", "Tout sélectionner sur la piste Voix")

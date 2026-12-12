@@ -396,7 +396,26 @@ export function selectEntireTimeline(name) {
   return setTimelineSelection(name, 0, buffer.duration);
 }
 
+export function synchronizeTimelineSelection(name) {
+  const selection = timelineSelections.get(name);
+  if (!selection) return { synced: 0, skipped: 0 };
+  let synced = 0, skipped = 0;
+  for (const [targetName, buffer] of Object.entries(tracks)) {
+    if (targetName === name) continue;
+    const endSeconds = Math.min(selection.endSeconds, buffer.duration);
+    if (selection.startSeconds >= buffer.duration || endSeconds <= selection.startSeconds) {
+      skipped += 1;
+      continue;
+    }
+    setTimelineSelection(targetName, selection.startSeconds, endSeconds);
+    synced += 1;
+  }
+  return { synced, skipped };
+}
+
 export function updateRegionSelection(name) {
+  const canSynchronize = timelineSelections.has(name) && Object.keys(tracks).length > 1;
+  document.querySelectorAll('[data-selection-sync]').forEach(button => { button.disabled = !canSynchronize; });
   const region = document.querySelector(`[data-region-selection="${name}"]`);
   if (!region) return;
   const buffer = tracks[name];
@@ -1028,6 +1047,13 @@ export function bindAutomation() {
       }
       clearTimelineSelection(name);
       status(t('timeline.selectionClearedAnnounced', { track: t(stemInfo[name].titleKey) }));
+    });
+  });
+  document.querySelectorAll('[data-selection-sync]').forEach(button => {
+    button.addEventListener('click', () => {
+      const { synced, skipped } = synchronizeTimelineSelection(button.dataset.selectionSync);
+      if (!synced && !skipped) return;
+      status(t('timeline.selectionSyncDone', { synced, skipped }));
     });
   });
   document.querySelectorAll('[data-waveform]').forEach(canvas => {
