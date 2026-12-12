@@ -47,6 +47,8 @@ export function getWidthTarget() { return widthTarget; }
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
 let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null;
 const timelineSelections = new Map();
+const timelineCutMarkers = new Map();
+let nextTimelineCutMarkerId = 1;
 const taskIsland = createTaskIsland({
   $,
   timelineDuration,
@@ -413,6 +415,95 @@ export function synchronizeTimelineSelection(name) {
   return { synced, skipped };
 }
 
+export function getTimelineCutMarkers(name) {
+  return (timelineCutMarkers.get(name) || []).map(marker => ({ ...marker }));
+}
+
+export function clearTimelineCutMarkers() {
+  timelineCutMarkers.clear();
+  document.querySelectorAll('[data-cut-markers]').forEach(layer => layer.remove());
+}
+
+export function scaleTimelineCutMarkers(name, scale) {
+  if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('scale must be greater than zero.');
+  const markers = timelineCutMarkers.get(name);
+  if (!markers) return;
+  timelineCutMarkers.set(name, markers.map(marker => Object.freeze({
+    ...marker,
+    seconds: marker.seconds * scale,
+  })));
+}
+
+export function addTimelineCutMarker(name, seconds = playheadOffset) {
+  const buffer = tracks[name];
+  if (!buffer || !Number.isFinite(seconds) || seconds < 0 || seconds > buffer.duration) return null;
+  const markers = timelineCutMarkers.get(name) || [];
+  if (markers.some(marker => Math.abs(marker.seconds - seconds) < 1 / buffer.sampleRate)) return null;
+  const marker = Object.freeze({ id: nextTimelineCutMarkerId++, seconds });
+  markers.push(marker);
+  markers.sort((left, right) => left.seconds - right.seconds);
+  timelineCutMarkers.set(name, markers);
+  renderTimelineCutMarkers(name);
+  return { ...marker };
+}
+
+export function removeTimelineCutMarker(name, markerId) {
+  const markers = timelineCutMarkers.get(name);
+  if (!markers) return false;
+  const index = markers.findIndex(marker => marker.id === markerId);
+  if (index < 0) return false;
+  markers.splice(index, 1);
+  if (!markers.length) timelineCutMarkers.delete(name);
+  renderTimelineCutMarkers(name);
+  return true;
+}
+
+export function renderTimelineCutMarkers(name) {
+  const content = document.querySelector(`[data-wave-content="${name}"]`);
+  const buffer = tracks[name];
+  if (!content || !buffer) return;
+  let layer = content.querySelector('[data-cut-markers]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'timeline-cut-markers';
+    layer.dataset.cutMarkers = name;
+    layer.setAttribute('role', 'group');
+    layer.setAttribute('aria-label', t('timeline.cutMarkers'));
+    content.append(layer);
+  }
+  layer.replaceChildren();
+  for (const marker of timelineCutMarkers.get(name) || []) {
+    const control = document.createElement('span');
+    const timeLabel = formatTimelineTick(marker.seconds, 0.000001);
+    control.className = 'timeline-cut-marker';
+    control.dataset.cutMarker = String(marker.id);
+    control.setAttribute('role', 'button');
+    control.setAttribute('tabindex', '0');
+    control.setAttribute('aria-keyshortcuts', 'Enter Space Delete Backspace');
+    control.setAttribute('aria-label', t('timeline.removeCutMarker', { time: timeLabel }));
+    control.title = t('timeline.removeCutMarker', { time: timeLabel });
+    control.style.left = `${marker.seconds / buffer.duration * 100}%`;
+    const line = document.createElement('span');
+    line.className = 'timeline-cut-marker-line';
+    line.setAttribute('aria-hidden', 'true');
+    control.append(line);
+    const remove = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      removeTimelineCutMarker(name, marker.id);
+      status(t('timeline.cutMarkerRemoved', { time: timeLabel }));
+    };
+    control.addEventListener('pointerdown', event => {
+      event.stopPropagation();
+    });
+    control.addEventListener('click', remove);
+    control.addEventListener('keydown', event => {
+      if (['Enter', ' ', 'Delete', 'Backspace'].includes(event.key)) remove(event);
+    });
+    layer.append(control);
+  }
+}
+
 export function updateRegionSelection(name) {
   const canSynchronize = timelineSelections.has(name) && Object.keys(tracks).length > 1;
   document.querySelectorAll('[data-selection-sync]').forEach(button => { button.disabled = !canSynchronize; });
@@ -477,6 +568,7 @@ export function updateRegionSelection(name) {
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
   const canvas = document.querySelector(`[data-waveform="${name}"]`), ratio = devicePixelRatio || 1;
+  renderTimelineCutMarkers(name);
   const width = Math.max(120, canvas.clientWidth), height = Math.max(40, canvas.clientHeight);
   canvas.width = width * ratio; canvas.height = height * ratio;
   const ctx = canvas.getContext('2d'), graphHeight = height - 20; ctx.scale(ratio, ratio); ctx.clearRect(0, 0, width, height);
@@ -1030,6 +1122,20 @@ function bindRegionSelectionHandles() {
   });
 }
 export function bindAutomation() {
+  document.querySelectorAll('[data-cut-marker-add]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.cutMarkerAdd;
+      const marker = addTimelineCutMarker(name);
+      if (!marker) {
+        status(t('timeline.cutMarkerUnavailable'), true);
+        return;
+      }
+      status(t('timeline.cutMarkerAdded', {
+        track: t(stemInfo[name].titleKey),
+        time: formatTimelineTick(marker.seconds, 0.000001),
+      }));
+    });
+  });
   document.querySelectorAll('[data-selection-all]').forEach(button => {
     button.addEventListener('click', () => {
       const name = button.dataset.selectionAll;
@@ -1207,6 +1313,7 @@ export function bindPlayheadSeeking() {
     // grab the playhead without having to hit a one-pixel stroke precisely.
     waveContent.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging) return;
+      if (event.target instanceof Element && event.target.closest('[data-cut-marker]')) return;
       const rect = playhead.getBoundingClientRect();
       const grabPadding = 9;
       if (event.clientX < rect.left - grabPadding || event.clientX > rect.right + grabPadding

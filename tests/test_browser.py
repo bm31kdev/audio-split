@@ -549,6 +549,38 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     }""")
     region = page.locator('[data-region-selection="vocals"]')
     expect(region).to_be_visible()
+    page.evaluate("""async () => {
+      const { seekMix } = await import('/static/js/audio-engine.js');
+      seekMix(1, false);
+    }""")
+    page.locator('[data-cut-marker-add="vocals"]').click()
+    cut_marker = page.locator('[data-cut-markers="vocals"] [data-cut-marker]')
+    expect(cut_marker).to_be_visible()
+    expect(cut_marker).to_have_attribute("aria-label", re.compile(r"Supprimer le marqueur.*0:01"))
+    expect(page.locator("#statusText")).to_contain_text("Le fichier audio original reste intact")
+    page.evaluate("""async () => {
+      const { tracks } = await import('/static/js/audio-engine.js');
+      window.__cutMarkerBuffer = tracks.vocals;
+      window.__cutMarkerChannel = tracks.vocals.getChannelData(0);
+      window.__cutMarkerSample = window.__cutMarkerChannel[0];
+    }""")
+    cut_marker.click()
+    expect(page.locator('[data-cut-markers="vocals"] [data-cut-marker]')).to_have_count(0)
+    marker_audio_state = page.evaluate("""async () => {
+      const { tracks, playheadOffset, getTimelineCutMarkers } = await import('/static/js/audio-engine.js');
+      return {
+        sameBuffer: tracks.vocals === window.__cutMarkerBuffer,
+        sameChannel: tracks.vocals.getChannelData(0) === window.__cutMarkerChannel,
+        sameSample: tracks.vocals.getChannelData(0)[0] === window.__cutMarkerSample,
+        playheadOffset,
+        markers: getTimelineCutMarkers('vocals'),
+      };
+    }""")
+    assert marker_audio_state["sameBuffer"]
+    assert marker_audio_state["sameChannel"]
+    assert marker_audio_state["sameSample"]
+    assert marker_audio_state["playheadOffset"] == pytest.approx(1)
+    assert marker_audio_state["markers"] == []
     sync_selection = page.locator('[data-selection-sync="vocals"]')
     expect(sync_selection).to_be_enabled()
     sync_selection.click()

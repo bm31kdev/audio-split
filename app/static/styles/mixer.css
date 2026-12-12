@@ -72,6 +72,11 @@
 .automation-tools .timeline-selection-actions button.audio-button { height: 25px; min-height: 25px; padding: 0 7px; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; line-height: 1; }
 .timeline-selection-actions button:hover { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-selection-actions button:disabled { opacity: .42; cursor: not-allowed; }
+.timeline-cut-markers { position: absolute; z-index: 9; inset: 0 0 38px; pointer-events: none; }
+.timeline-cut-marker { position: absolute; top: 0; bottom: 0; width: 14px; padding: 0; transform: translateX(-50%); cursor: pointer; pointer-events: auto; outline: none; }
+.timeline-cut-marker-line { position: absolute; top: 8px; bottom: 0; left: 50%; width: 2px; background: repeating-linear-gradient(to bottom, #ffbd5c 0 5px, transparent 5px 9px); filter: drop-shadow(0 0 4px #ffbd5c99); }
+.timeline-cut-marker::before { position: absolute; z-index: 1; top: 0; left: 50%; width: 0; height: 0; border-top: 8px solid #ffbd5c; border-right: 6px solid transparent; border-left: 6px solid transparent; content: ''; transform: translateX(-50%); }
+.timeline-cut-marker:focus-visible { filter: drop-shadow(0 0 4px #fff); }
 .automation-lanes { display: flex; min-width: 0; flex: 1; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
 .automation-lanes::-webkit-scrollbar { display: none; }
 .automation-time { flex: 0 0 auto; color: var(--text); }

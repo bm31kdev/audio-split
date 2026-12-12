@@ -1,3 +1,5 @@
+import { scaleTimelineCutMarkers } from '../audio-engine.js';
+
 export function createMusicEditor({ state: appState, analysisModalReady, deps }) {
   const {
     $, tracks, automationByTrack, stemInfo, t, getLanguage,
@@ -205,6 +207,7 @@ async function renderTransform(transform, { startPreview = false, sourceJobId } 
     Object.keys(rendered).forEach(name => {
       const oldDuration = tracks[name]?.duration || rendered[name].duration;
       const scale = rendered[name].duration / oldDuration;
+      scaleTimelineCutMarkers(name, scale);
       const curve = automationByTrack[name];
       if (curve?.points?.length) curve.points = curve.points.map(point => ({ ...point, time: point.time * scale }));
       if (curve?.lanes) Object.values(curve.lanes).forEach(points => points.forEach(point => { point.time *= scale; }));

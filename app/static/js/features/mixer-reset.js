@@ -1,4 +1,4 @@
-import { $, tracks, effectsByTrack, automationByTrack, stop } from '../audio-engine.js';
+import { $, tracks, effectsByTrack, automationByTrack, clearTimelineCutMarkers, stop } from '../audio-engine.js';
 import { setSmoothingOptions } from './smoothing-state.js';
 
 export function createMixerReset({ state, deps }) {
@@ -6,6 +6,7 @@ export function createMixerReset({ state, deps }) {
 
   function clearMixerForReplacement() {
     stop();
+    clearTimelineCutMarkers();
     undoHistory.reset();
     Object.keys(tracks).forEach(name => delete tracks[name]);
     Object.keys(effectsByTrack).forEach(name => delete effectsByTrack[name]);
