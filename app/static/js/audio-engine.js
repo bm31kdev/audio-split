@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { calculateZoomScrollLeft, createTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -1182,6 +1182,23 @@ export function bindPlayheadSeeking() {
     waveContent.addEventListener('pointerup', finishDrag);
     waveContent.addEventListener('pointercancel', finishDrag);
     playhead.addEventListener('keydown', event => {
+      if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        event.stopPropagation();
+        const name = playhead.dataset.playhead, buffer = tracks[name];
+        if (!buffer) return;
+        const selection = timelineSelections.get(name) || null;
+        const next = extendTimelineSelection(
+          selection,
+          event.key === 'ArrowLeft' ? -1 : 1,
+          playheadOffset,
+          buffer.duration,
+          0.1,
+          1 / buffer.sampleRate,
+        );
+        if (next) setTimelineSelection(name, next.startSeconds, next.endSeconds);
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const duration = timelineDuration();

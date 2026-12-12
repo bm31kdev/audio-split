@@ -186,3 +186,31 @@ test('moves selection boundaries independently and keeps the selected range vali
   });
   assert.throws(() => moveTimelineSelectionBoundary(selection, 'middle', 3, 10), RangeError);
 });
+
+test('extends selections from the playhead and clamps keyboard extensions to track bounds', async () => {
+  const { createTimelineSelection, extendTimelineSelection } = await import(unitsUrl.href);
+
+  assert.deepEqual(extendTimelineSelection(null, 1, 2, 10, 0.1, 0.001), {
+    startSeconds: 2,
+    endSeconds: 2.1,
+  });
+  assert.deepEqual(extendTimelineSelection(null, -1, 2, 10, 0.1, 0.001), {
+    startSeconds: 1.9,
+    endSeconds: 2,
+  });
+  const selection = createTimelineSelection(2, 4);
+  assert.deepEqual(extendTimelineSelection(selection, -1, 3, 10, 0.1, 0.001), {
+    startSeconds: 1.9,
+    endSeconds: 4,
+  });
+  assert.deepEqual(extendTimelineSelection(selection, 1, 3, 10, 0.1, 0.001), {
+    startSeconds: 2,
+    endSeconds: 4.1,
+  });
+  assert.deepEqual(extendTimelineSelection(null, 1, 9.95, 10, 0.1, 0.001), {
+    startSeconds: 9.95,
+    endSeconds: 10,
+  });
+  assert.equal(extendTimelineSelection(null, -1, 0, 10, 0.1, 0.001), null);
+  assert.throws(() => extendTimelineSelection(null, 0, 2, 10, 0.1), RangeError);
+});

@@ -157,3 +157,31 @@ export function moveTimelineSelectionBoundary(selection, boundary, seconds, dura
     Math.min(durationSeconds, Math.max(selection.startSeconds + gap, seconds)),
   );
 }
+
+export function extendTimelineSelection(selection, direction, anchorSeconds, durationSeconds, stepSeconds, minimumGap = 0.001) {
+  assertFinite(anchorSeconds, 'anchorSeconds');
+  assertFinite(durationSeconds, 'durationSeconds');
+  assertFinite(stepSeconds, 'stepSeconds');
+  assertFinite(minimumGap, 'minimumGap');
+  if (![-1, 1].includes(direction)) throw new RangeError('direction must be -1 or 1.');
+  if (durationSeconds <= 0 || stepSeconds <= 0 || minimumGap <= 0) {
+    throw new RangeError('Duration, step, and minimum gap must be greater than zero.');
+  }
+  const gap = Math.min(minimumGap, durationSeconds);
+  if (selection) {
+    const boundary = direction < 0 ? 'start' : 'end';
+    const currentSeconds = selection[boundary === 'start' ? 'startSeconds' : 'endSeconds'];
+    return moveTimelineSelectionBoundary(
+      selection,
+      boundary,
+      currentSeconds + direction * stepSeconds,
+      durationSeconds,
+      gap,
+    );
+  }
+  const anchor = Math.max(0, Math.min(durationSeconds, anchorSeconds));
+  const startSeconds = direction < 0 ? Math.max(0, anchor - stepSeconds) : anchor;
+  const endSeconds = direction < 0 ? anchor : Math.min(durationSeconds, anchor + stepSeconds);
+  if (endSeconds - startSeconds < gap) return null;
+  return createTimelineSelection(startSeconds, endSeconds);
+}

@@ -626,6 +626,27 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
       clearTimelineSelection('vocals');
     }""")
     expect(region).to_be_hidden()
+    page.evaluate("""async () => {
+      const { seekMix } = await import('/static/js/audio-engine.js');
+      seekMix(1, false);
+    }""")
+    playhead = page.locator('[data-playhead="vocals"]')
+    playhead.focus()
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("Shift+ArrowLeft")
+    keyboard_selection = page.evaluate("""async () => {
+      const { getTimelineSelection, playheadOffset } = await import('/static/js/audio-engine.js');
+      return { selection: getTimelineSelection('vocals'), playheadOffset };
+    }""")
+    assert keyboard_selection["selection"]["startSeconds"] == pytest.approx(0.9, abs=0.001)
+    assert keyboard_selection["selection"]["endSeconds"] == pytest.approx(1.2, abs=0.001)
+    assert keyboard_selection["playheadOffset"] == pytest.approx(1)
+    expect(playhead).to_have_attribute("aria-keyshortcuts", "Shift+ArrowLeft Shift+ArrowRight")
+    page.evaluate("""async () => {
+      const { clearTimelineSelection } = await import('/static/js/audio-engine.js');
+      clearTimelineSelection('vocals');
+    }""")
     zoom_in.click()
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
 
