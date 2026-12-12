@@ -163,3 +163,26 @@ test('maps region selection bounds to visible timeline ratios', async () => {
   );
   assert.throws(() => timelineSelectionBounds(createTimelineSelection(1, 2), 0), RangeError);
 });
+
+test('moves selection boundaries independently and keeps the selected range valid', async () => {
+  const { createTimelineSelection, moveTimelineSelectionBoundary } = await import(unitsUrl.href);
+  const selection = createTimelineSelection(2, 4);
+
+  assert.deepEqual(moveTimelineSelectionBoundary(selection, 'start', 3.95, 10, 0.1), {
+    startSeconds: 3.9,
+    endSeconds: 4,
+  });
+  assert.deepEqual(moveTimelineSelectionBoundary(selection, 'end', 2, 10, 0.1), {
+    startSeconds: 2,
+    endSeconds: 2.1,
+  });
+  assert.deepEqual(moveTimelineSelectionBoundary(selection, 'start', -1, 10, 0.1), {
+    startSeconds: 0,
+    endSeconds: 4,
+  });
+  assert.deepEqual(moveTimelineSelectionBoundary(selection, 'end', 20, 10, 0.1), {
+    startSeconds: 2,
+    endSeconds: 10,
+  });
+  assert.throws(() => moveTimelineSelectionBoundary(selection, 'middle', 3, 10), RangeError);
+});

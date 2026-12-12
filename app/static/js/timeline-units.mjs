@@ -130,3 +130,30 @@ export function timelineSelectionBounds(selection, durationSeconds) {
   const endRatio = Math.max(startRatio, Math.min(1, selection.endSeconds / durationSeconds));
   return Object.freeze({ startRatio, endRatio });
 }
+
+export function moveTimelineSelectionBoundary(selection, boundary, seconds, durationSeconds, minimumGap = 0.001) {
+  assertFinite(seconds, 'seconds');
+  assertFinite(durationSeconds, 'durationSeconds');
+  assertFinite(minimumGap, 'minimumGap');
+  if (!selection || typeof selection !== 'object') throw new TypeError('selection must be an object.');
+  if (boundary !== 'start' && boundary !== 'end') throw new RangeError('boundary must be start or end.');
+  assertFinite(selection.startSeconds, 'startSeconds');
+  assertFinite(selection.endSeconds, 'endSeconds');
+  if (durationSeconds <= 0 || minimumGap <= 0) {
+    throw new RangeError('Duration and minimum gap must be greater than zero.');
+  }
+  if (selection.startSeconds < 0 || selection.endSeconds <= selection.startSeconds) {
+    throw new RangeError('A timeline selection must have a non-negative start and a later end.');
+  }
+  const gap = Math.min(minimumGap, durationSeconds);
+  if (boundary === 'start') {
+    return createTimelineSelection(
+      Math.max(0, Math.min(selection.endSeconds - gap, seconds)),
+      selection.endSeconds,
+    );
+  }
+  return createTimelineSelection(
+    selection.startSeconds,
+    Math.min(durationSeconds, Math.max(selection.startSeconds + gap, seconds)),
+  );
+}

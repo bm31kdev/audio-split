@@ -83,6 +83,11 @@
 .region-selection-bound { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--lime); box-shadow: 0 0 8px rgb(215 255 84 / 75%); }
 .region-selection-left { left: 0; }
 .region-selection-right { right: 0; }
+.region-selection-handle { position: absolute; z-index: 1; top: 0; bottom: 0; width: 16px; pointer-events: auto; cursor: ew-resize; touch-action: none; outline: none; }
+.region-selection-handle-left { left: -7px; }
+.region-selection-handle-right { right: -7px; }
+.region-selection-handle::after { position: absolute; top: 50%; left: 50%; width: 8px; height: 24px; border: 1px solid #d7ff54; border-radius: 4px; background: #232a18; box-shadow: 0 0 8px rgb(215 255 84 / 55%); content: ''; transform: translate(-50%, -50%); }
+.region-selection-handle:focus-visible::after { outline: 2px solid #fff; outline-offset: 2px; }
 .region-selection-label { position: absolute; top: 6px; left: 50%; max-width: calc(100% - 12px); overflow: hidden; padding: 3px 6px; color: #171b0f; background: var(--lime); border-radius: 5px; font: 700 9px Consolas, 'Courier New', monospace; white-space: nowrap; transform: translateX(-50%); }
 .playhead { position: absolute; z-index: 8; top: 0; bottom: 38px; left: 0; width: 28px; margin-left: -14px; cursor: ew-resize; touch-action: none; pointer-events: auto; opacity: 0; outline: none; transition: opacity 0.12s ease; will-change: left; }
 .playhead::before { position: absolute; top: 0; left: 50%; width: 0; height: 0; border-top: 7px solid var(--lime); border-right: 6px solid transparent; border-left: 6px solid transparent; content: ''; transform: translateX(-50%); }

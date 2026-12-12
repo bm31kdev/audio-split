@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { calculateZoomScrollLeft, createTimelineSelection, formatTimelineTick, getNextTimelineZoom, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { calculateZoomScrollLeft, createTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -411,6 +411,19 @@ export function updateRegionSelection(name) {
   region.setAttribute('aria-label', t('timeline.regionSelectionBounds', { start: startLabel, end: endLabel }));
   const label = region.querySelector('[data-region-selection-label]');
   if (label) label.textContent = `${startLabel} — ${endLabel}`;
+  const startHandle = region.querySelector('[data-region-selection-handle="start"]');
+  const endHandle = region.querySelector('[data-region-selection-handle="end"]');
+  if (startHandle) {
+    startHandle.setAttribute('aria-valuemax', String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate)));
+    startHandle.setAttribute('aria-valuenow', String(selection.startSeconds));
+    startHandle.setAttribute('aria-valuetext', startLabel);
+  }
+  if (endHandle) {
+    endHandle.setAttribute('aria-valuemin', String(Math.min(buffer.duration, selection.startSeconds + 1 / buffer.sampleRate)));
+    endHandle.setAttribute('aria-valuemax', String(buffer.duration));
+    endHandle.setAttribute('aria-valuenow', String(selection.endSeconds));
+    endHandle.setAttribute('aria-valuetext', endLabel);
+  }
 }
 
 export function drawWaveform(name, buffer) {
@@ -836,6 +849,74 @@ function startAutomationDrag(event, canvas) {
   automationDragging = true;
   try { canvas.setPointerCapture(event.pointerId); } catch {}
 }
+function bindRegionSelectionHandles() {
+  document.querySelectorAll('[data-region-selection-handle]').forEach(handle => {
+    if (handle.dataset.bound === 'true') return;
+    handle.dataset.bound = 'true';
+    const region = handle.closest('[data-region-selection]');
+    const content = region?.closest('[data-wave-content]');
+    const name = region?.dataset.regionSelection;
+    if (!region || !content || !name) return;
+    const boundary = handle.dataset.regionSelectionHandle;
+    let activePointerId = null;
+    const setBoundaryFromPointer = event => {
+      const buffer = tracks[name], selection = timelineSelections.get(name);
+      if (!buffer || !selection) return;
+      const rect = content.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
+      const seconds = ratio * buffer.duration;
+      const next = moveTimelineSelectionBoundary(
+        selection,
+        boundary,
+        seconds,
+        buffer.duration,
+        1 / buffer.sampleRate,
+      );
+      setTimelineSelection(name, next.startSeconds, next.endSeconds);
+    };
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !timelineSelections.has(name)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      activePointerId = event.pointerId;
+      handle.focus({ preventScroll: true });
+      try { handle.setPointerCapture(event.pointerId); } catch {}
+    });
+    handle.addEventListener('pointermove', event => {
+      if (event.pointerId !== activePointerId) return;
+      setBoundaryFromPointer(event);
+    });
+    const finishDrag = event => {
+      if (event.pointerId !== activePointerId) return;
+      activePointerId = null;
+      try { handle.releasePointerCapture(event.pointerId); } catch {}
+    };
+    handle.addEventListener('pointerup', finishDrag);
+    handle.addEventListener('pointercancel', finishDrag);
+    handle.addEventListener('lostpointercapture', finishDrag);
+    handle.addEventListener('keydown', event => {
+      const selection = timelineSelections.get(name), buffer = tracks[name];
+      if (!selection || !buffer) return;
+      const step = event.shiftKey ? 0.01 : 0.1;
+      let seconds;
+      if (event.key === 'ArrowLeft') seconds = selection[boundary === 'start' ? 'startSeconds' : 'endSeconds'] - step;
+      else if (event.key === 'ArrowRight') seconds = selection[boundary === 'start' ? 'startSeconds' : 'endSeconds'] + step;
+      else if (event.key === 'Home') seconds = boundary === 'start' ? 0 : selection.startSeconds + 1 / buffer.sampleRate;
+      else if (event.key === 'End') seconds = boundary === 'start' ? selection.endSeconds - 1 / buffer.sampleRate : buffer.duration;
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+      const next = moveTimelineSelectionBoundary(
+        selection,
+        boundary,
+        seconds,
+        buffer.duration,
+        1 / buffer.sampleRate,
+      );
+      setTimelineSelection(name, next.startSeconds, next.endSeconds);
+    });
+  });
+}
 export function bindAutomation() {
   document.querySelectorAll('[data-waveform]').forEach(canvas => {
     canvas.addEventListener('pointerdown', event => startAutomationDrag(event, canvas));
@@ -897,6 +978,7 @@ export function bindAutomation() {
     refreshAutomation(name);
     markProjectDirty();
   });
+  bindRegionSelectionHandles();
 }
 export let fxModalInstance;
 export function setFxModal(modal) { fxModalInstance = modal; bindFxButtons(); }

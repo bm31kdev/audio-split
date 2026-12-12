@@ -547,6 +547,44 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
     expect(region.locator(".region-selection-left")).to_be_visible()
     expect(region.locator(".region-selection-right")).to_be_visible()
+    start_handle = region.locator('[data-region-selection-handle="start"]')
+    end_handle = region.locator('[data-region-selection-handle="end"]')
+    expect(start_handle).to_have_attribute("role", "slider")
+    expect(end_handle).to_have_attribute("role", "slider")
+    content_box = page.locator('[data-wave-content="vocals"]').bounding_box()
+    start_box = start_handle.bounding_box()
+    assert content_box and start_box
+    page.mouse.move(start_box["x"] + start_box["width"] / 2, start_box["y"] + start_box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(content_box["x"] + content_box["width"] * 0.3, start_box["y"] + start_box["height"] / 2, steps=4)
+    page.mouse.up()
+    changed_start = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_start["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_start["endSeconds"] == pytest.approx(1.5)
+
+    end_box = end_handle.bounding_box()
+    assert end_box
+    page.mouse.move(end_box["x"] + end_box["width"] / 2, end_box["y"] + end_box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(content_box["x"] + content_box["width"] * 0.65, end_box["y"] + end_box["height"] / 2, steps=4)
+    page.mouse.up()
+    changed_end = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_end["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_end["endSeconds"] == pytest.approx(1.95, abs=0.02)
+    end_handle.focus()
+    page.keyboard.press("ArrowRight")
+    changed_by_keyboard = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_by_keyboard["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_by_keyboard["endSeconds"] == pytest.approx(2.05, abs=0.02)
     page.evaluate("""async () => {
       const { clearTimelineSelection } = await import('/static/js/audio-engine.js');
       clearTimelineSelection('vocals');
