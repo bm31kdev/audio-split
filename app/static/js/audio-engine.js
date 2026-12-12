@@ -45,7 +45,7 @@ export function setTrackTargets(hasBass, hasOther) { saturationTarget = hasBass 
 export function getSaturationTarget() { return saturationTarget; }
 export function getWidthTarget() { return widthTarget; }
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
-let draggedPlayhead = null, playheadPointerId = null, automationDragState = null;
+let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null;
 const timelineSelections = new Map();
 const taskIsland = createTaskIsland({
   $,
@@ -864,6 +864,45 @@ function startAutomationDrag(event, canvas) {
   automationDragging = true;
   try { canvas.setPointerCapture(event.pointerId); } catch {}
 }
+function startRegionSelectionDrag(event, canvas) {
+  if (event.button !== 0 || playheadDragging || automationDragging || regionSelectionDragState) return;
+  const name = canvas.dataset.waveform, buffer = tracks[name];
+  if (!buffer || buffer.duration <= 0) return;
+  event.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  regionSelectionDragState = {
+    canvas,
+    name,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    startSeconds: Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width))) * buffer.duration,
+    rect,
+    moved: false,
+  };
+  try { canvas.setPointerCapture(event.pointerId); } catch {}
+}
+function moveRegionSelectionDrag(event, canvas) {
+  const drag = regionSelectionDragState;
+  if (!drag || drag.canvas !== canvas || drag.pointerId !== event.pointerId) return;
+  if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+  drag.moved = true;
+  const buffer = tracks[drag.name];
+  if (!buffer) return;
+  const seconds = Math.max(0, Math.min(1, (event.clientX - drag.rect.left) / Math.max(1, drag.rect.width))) * buffer.duration;
+  const startSeconds = Math.min(drag.startSeconds, seconds);
+  const endSeconds = Math.max(drag.startSeconds, seconds);
+  if (endSeconds - startSeconds < 1 / buffer.sampleRate) return;
+  setTimelineSelection(drag.name, startSeconds, endSeconds);
+}
+function finishRegionSelectionDrag(event, canvas, commitClick) {
+  const drag = regionSelectionDragState;
+  if (!drag || drag.canvas !== canvas || drag.pointerId !== event.pointerId) return;
+  if (drag.moved) moveRegionSelectionDrag(event, canvas);
+  regionSelectionDragState = null;
+  try { canvas.releasePointerCapture(event.pointerId); } catch {}
+  if (!drag.moved && commitClick) selectAutomationPoint(event, canvas);
+}
 function bindRegionSelectionHandles() {
   document.querySelectorAll('[data-selection-time-boundary]').forEach(input => {
     if (input.dataset.bound === 'true') return;
@@ -959,8 +998,18 @@ function bindRegionSelectionHandles() {
 }
 export function bindAutomation() {
   document.querySelectorAll('[data-waveform]').forEach(canvas => {
-    canvas.addEventListener('pointerdown', event => startAutomationDrag(event, canvas));
-    canvas.addEventListener('pointermove', moveAutomationPoint);
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || playheadDragging || automationDragging || regionSelectionDragState) return;
+      const name = canvas.dataset.waveform, buffer = tracks[name];
+      if (!buffer) return;
+      if (!automationByTrack[name]) ensureAutomation(name, buffer.duration);
+      if (closestAutomationPoint(event, canvas) >= 0) startAutomationDrag(event, canvas);
+      else startRegionSelectionDrag(event, canvas);
+    });
+    canvas.addEventListener('pointermove', event => {
+      moveAutomationPoint(event);
+      moveRegionSelectionDrag(event, canvas);
+    });
     const finishAutomationDrag = event => {
       if (!automationDragState || automationDragState.canvas !== canvas || automationDragState.pointerId !== event.pointerId) return;
       automationDragging = false;
@@ -970,6 +1019,9 @@ export function bindAutomation() {
     canvas.addEventListener('pointerup', finishAutomationDrag);
     canvas.addEventListener('pointercancel', finishAutomationDrag);
     canvas.addEventListener('lostpointercapture', finishAutomationDrag);
+    canvas.addEventListener('pointerup', event => finishRegionSelectionDrag(event, canvas, true));
+    canvas.addEventListener('pointercancel', event => finishRegionSelectionDrag(event, canvas, false));
+    canvas.addEventListener('lostpointercapture', event => finishRegionSelectionDrag(event, canvas, false));
     canvas.addEventListener('dragover', event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; canvas.classList.add('is-drop-target'); });
     canvas.addEventListener('dragleave', () => canvas.classList.remove('is-drop-target'));
     canvas.addEventListener('drop', event => {

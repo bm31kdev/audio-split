@@ -559,6 +559,24 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     }""")
     assert typed_selection["startSeconds"] == pytest.approx(0.75)
     assert typed_selection["endSeconds"] == pytest.approx(1.75)
+    canvas_box = canvas.bounding_box()
+    assert canvas_box
+    playhead_before_drag = page.evaluate("""async () => {
+      const { playheadOffset } = await import('/static/js/audio-engine.js');
+      return playheadOffset;
+    }""")
+    drag_y = canvas_box["y"] + canvas_box["height"] - 8
+    page.mouse.move(canvas_box["x"] + canvas_box["width"] * 0.2, drag_y)
+    page.mouse.down()
+    page.mouse.move(canvas_box["x"] + canvas_box["width"] * 0.6, drag_y, steps=5)
+    page.mouse.up()
+    dragged_selection = page.evaluate("""async () => {
+      const { getTimelineSelection, playheadOffset } = await import('/static/js/audio-engine.js');
+      return { selection: getTimelineSelection('vocals'), playheadOffset };
+    }""")
+    assert dragged_selection["selection"]["startSeconds"] == pytest.approx(0.6, abs=0.02)
+    assert dragged_selection["selection"]["endSeconds"] == pytest.approx(1.8, abs=0.02)
+    assert dragged_selection["playheadOffset"] == playhead_before_drag
     page.evaluate("""async () => {
       const { setTimelineSelection } = await import('/static/js/audio-engine.js');
       setTimelineSelection('vocals', 0.5, 1.5);
