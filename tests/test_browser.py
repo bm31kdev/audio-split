@@ -571,20 +571,26 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     }""")
     expect(region).to_have_attribute("aria-label", re.compile(r"0:00.5.*0:01.5"))
     expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
+    duration_output = page.locator('[data-selection-duration="vocals"]')
+    expect(duration_output).to_have_text("1.000000 s")
     start_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="start"]')
     end_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="end"]')
     expect(start_time).to_be_visible()
     expect(start_time).to_have_attribute("aria-label", "Début de la sélection, en secondes")
     start_time.fill("0.75")
     start_time.press("Enter")
-    end_time.fill("1.75")
+    end_time.fill("1.750125")
     end_time.press("Enter")
     typed_selection = page.evaluate("""async () => {
       const { getTimelineSelection } = await import('/static/js/audio-engine.js');
       return getTimelineSelection('vocals');
     }""")
     assert typed_selection["startSeconds"] == pytest.approx(0.75)
-    assert typed_selection["endSeconds"] == pytest.approx(1.75)
+    assert typed_selection["endSeconds"] == pytest.approx(1.750125)
+    expect(duration_output).to_have_text("1.000125 s")
+    expect(region).to_have_attribute("aria-label", re.compile(
+        r"0:00\.750000.*0:01\.750125.*1\.000125"
+    ))
     canvas_box = canvas.bounding_box()
     assert canvas_box
     playhead_before_drag = page.evaluate("""async () => {

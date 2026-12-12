@@ -414,9 +414,15 @@ export function updateRegionSelection(name) {
   region.style.left = left;
   region.style.width = width;
   region.hidden = false;
-  const startLabel = formatTimelineTick(selection.startSeconds, 0.1);
-  const endLabel = formatTimelineTick(selection.endSeconds, 0.1);
-  region.setAttribute('aria-label', t('timeline.regionSelectionBounds', { start: startLabel, end: endLabel }));
+  const startLabel = formatTimelineTick(selection.startSeconds, 0.000001);
+  const endLabel = formatTimelineTick(selection.endSeconds, 0.000001);
+  const durationSeconds = selection.endSeconds - selection.startSeconds;
+  const durationLabel = durationSeconds.toFixed(6);
+  region.setAttribute('aria-label', t('timeline.regionSelectionExactBounds', {
+    start: startLabel,
+    end: endLabel,
+    duration: durationLabel,
+  }));
   const label = region.querySelector('[data-region-selection-label]');
   if (label) label.textContent = `${startLabel} — ${endLabel}`;
   const startHandle = region.querySelector('[data-region-selection-handle="start"]');
@@ -424,6 +430,7 @@ export function updateRegionSelection(name) {
   const timeControls = document.querySelector(`[data-selection-time-controls="${name}"]`);
   const startInput = timeControls?.querySelector('[data-selection-time-boundary="start"]');
   const endInput = timeControls?.querySelector('[data-selection-time-boundary="end"]');
+  const durationOutput = timeControls?.querySelector('[data-selection-duration]');
   if (timeControls) timeControls.hidden = false;
   if (startInput) {
     startInput.max = String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate));
@@ -434,6 +441,7 @@ export function updateRegionSelection(name) {
     endInput.max = String(buffer.duration);
     if (document.activeElement !== endInput) endInput.value = selection.endSeconds.toFixed(6);
   }
+  if (durationOutput) durationOutput.textContent = `${durationLabel} s`;
   if (startHandle) {
     startHandle.setAttribute('aria-valuemax', String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate)));
     startHandle.setAttribute('aria-valuenow', String(selection.startSeconds));

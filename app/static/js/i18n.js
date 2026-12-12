@@ -165,6 +165,7 @@ const messages = {
 
     'status.uploading': 'Envoi du fichier audio…', 'status.uploadingProgress': 'Envoi du fichier audio… {percent} %', 'status.uploadReceived': 'Fichier envoyé · préparation de la séparation…', 'status.cacheCleared': 'Le cache AudioSplit a été vidé. {count} élément{plural} supprimé{plural}.', 'status.trackMissing': 'La piste {track} est introuvable.', 'status.playbackChange': 'Impossible de modifier la lecture. Réessayez.', 'status.playbackStart': 'La lecture n’a pas pu démarrer. Vérifiez que le navigateur autorise l’audio.', 'status.cacheError': 'Impossible de vider le cache.', 'status.separationError': 'La séparation a échoué. Vérifiez le fichier et réessayez.', 'status.actionError': 'Une opération a échoué. Réessayez.',
     'timeline.selectionActions': 'Actions de sélection', 'timeline.selectAll': 'Tout sélectionner sur la piste {track}', 'timeline.selectAllShort': 'Tout', 'timeline.clearSelection': 'Effacer la sélection de la piste {track}', 'timeline.clearSelectionShort': 'Effacer', 'timeline.selectAllAnnounced': 'Toute la piste {track} est sélectionnée.', 'timeline.selectionClearedAnnounced': 'Sélection effacée sur la piste {track}.', 'timeline.selectionAlreadyClear': 'Aucune sélection active sur la piste {track}.',
+    'timeline.selectionDurationShort': 'Durée (s)', 'timeline.selectionDurationLabel': 'Durée exacte de la sélection, en secondes', 'timeline.regionSelectionExactBounds': 'Sélection de {start} à {end}, durée {duration} secondes.',
 
   },
 
@@ -329,6 +330,7 @@ const messages = {
 
     'status.uploading': 'Uploading audio…', 'status.uploadingProgress': 'Uploading audio… {percent}%', 'status.uploadReceived': 'File sent · preparing separation…', 'status.cacheCleared': 'AudioSplit cache cleared. {count} item{plural} deleted.', 'status.trackMissing': 'Track {track} was not found.', 'status.playbackChange': 'Could not change playback. Try again.', 'status.playbackStart': 'Playback could not start. Check that the browser allows audio.', 'status.cacheError': 'Could not clear the cache.', 'status.separationError': 'Separation failed. Check the file and try again.', 'status.actionError': 'The operation failed. Please try again.',
     'timeline.selectionActions': 'Selection actions', 'timeline.selectAll': 'Select the entire {track} track', 'timeline.selectAllShort': 'All', 'timeline.clearSelection': 'Clear the selection on the {track} track', 'timeline.clearSelectionShort': 'Clear', 'timeline.selectAllAnnounced': 'The entire {track} track is selected.', 'timeline.selectionClearedAnnounced': 'Selection cleared on the {track} track.', 'timeline.selectionAlreadyClear': 'There is no active selection on the {track} track.',
+    'timeline.selectionDurationShort': 'Duration (s)', 'timeline.selectionDurationLabel': 'Exact selection duration, in seconds', 'timeline.regionSelectionExactBounds': 'Selection from {start} to {end}, duration {duration} seconds.',
 
   },
 
