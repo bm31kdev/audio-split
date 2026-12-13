@@ -366,6 +366,7 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
         playhead: engine.playheadOffset,
         voice: engine.tracks.vocals.getChannelData(0).slice(),
         accompaniment: engine.tracks.accompaniment.getChannelData(0).slice(),
+        waveform: document.querySelector('[data-waveform="vocals"]').toDataURL(),
       };
       engine.setTimelineSelection('vocals', 0.5, 1.5);
     }""")
@@ -434,6 +435,27 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
     }""")
     assert redone["ranges"] == [{"startSeconds": 0.5, "endSeconds": 1.5}]
     assert redone["selectedIsSilent"] is True
+
+    page.locator('[data-track-reset="vocals"]').click()
+    expect(page.locator("#curveResetModal")).to_be_visible()
+    page.locator('[name="curveResetScope"][value="all"]').check()
+    page.locator("#curveResetConfirm").click()
+    reset = page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      const buffer = engine.tracks.vocals;
+      return {
+        restoredAudio: buffer.getChannelData(0).every((sample, index) =>
+          sample === window.__silenceTest.voice[index]),
+        noSilenceRanges: !engine.getTimelineSilenceRanges().vocals,
+        noSelection: !engine.getTimelineSelection('vocals'),
+        waveformRestored: document.querySelector('[data-waveform="vocals"]').toDataURL()
+          === window.__silenceTest.waveform,
+      };
+    }""")
+    assert reset["restoredAudio"] is True
+    assert reset["noSilenceRanges"] is True
+    assert reset["noSelection"] is True
+    assert reset["waveformRestored"] is True
 
 
 def test_transform_modal_can_rerun_music_analysis(checked_page, studio_url, wav_bytes):

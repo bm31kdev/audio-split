@@ -36,9 +36,9 @@ const messages = {
     'spatial.frontLeft': 'Avant gauche', 'spatial.frontRight': 'Avant droite', 'spatial.backLeft': 'Arrière gauche', 'spatial.backRight': 'Arrière droite',
     'spatial.motion': 'Mouvement et relief', 'spatial.stereoFocus': 'Contraste gauche/droite', 'spatial.transition': 'Passage entre les points', 'spatial.gain': 'Gain 8D',
     'spatial.reset': 'Réinitialiser le 8D', 'spatial.resetDone': 'Effet 8D désactivé sur toutes les pistes.', 'spatial.empty': 'Ajoutez une position pour créer un trajet 8D.',
-    'curveReset.title': 'Réinitialiser les courbes', 'curveReset.description': 'Choisissez les courbes à remettre à leurs valeurs par défaut sur la piste {track}.', 'curveReset.scope': 'Courbes de la piste',
+    'curveReset.title': 'Réinitialiser les courbes', 'curveReset.description': 'Choisissez les courbes à remettre à leurs valeurs par défaut sur la piste {track}. « Toutes les courbes » restaure aussi l’audio et la forme d’onde après les suppressions.', 'curveReset.scope': 'Courbes de la piste',
     'curveReset.single': 'Une seule courbe', 'curveReset.all': 'Toutes les courbes', 'curveReset.choose': 'Courbe à réinitialiser', 'curveReset.confirm': 'Réinitialiser',
-    'curveReset.allDone': 'Toutes les courbes de la piste ont été réinitialisées.', 'curveReset.singleDone': 'Courbe « {parameter} » réinitialisée.',
+    'curveReset.allDone': 'Les courbes et les éditions de waveform de cette piste ont été réinitialisées.', 'curveReset.singleDone': 'Courbe « {parameter} » réinitialisée.',
     'spatial.punchy': 'Très marqué', 'spatial.smooth': 'Progressif', 'spatial.sharp': 'Rapide au passage',
     'spatial.distance': 'Distance', 'spatial.near': 'Proche', 'spatial.far': 'Loin', 'spatial.preview': 'Préécouter', 'spatial.compare': 'Sans 8D', 'spatial.speed': 'Vitesse du trajet', 'spatial.slow': 'Lent', 'spatial.fast': 'Rapide', 'spatial.intensity': 'Intensité 8D', 'spatial.soft': 'Doux', 'spatial.strong': 'Prononcé', 'spatial.stopPreview': 'Arrêter la préécoute', 'spatial.previewFailed': 'La préécoute n’a pas pu démarrer.',
 
@@ -202,9 +202,9 @@ const messages = {
     'spatial.frontLeft': 'Front left', 'spatial.frontRight': 'Front right', 'spatial.backLeft': 'Back left', 'spatial.backRight': 'Back right',
     'spatial.motion': 'Motion and depth', 'spatial.stereoFocus': 'Left/right contrast', 'spatial.transition': 'Movement between points', 'spatial.gain': '8D gain',
     'spatial.reset': 'Reset 8D', 'spatial.resetDone': '8D disabled on all tracks.', 'spatial.empty': 'Add a position to create an 8D path.',
-    'curveReset.title': 'Reset curves', 'curveReset.description': 'Choose which curves on the {track} track to restore to their defaults.', 'curveReset.scope': 'Track curves',
+    'curveReset.title': 'Reset curves', 'curveReset.description': 'Choose which curves on the {track} track to restore to their defaults. “All curves” also restores the audio and waveform after deletions.', 'curveReset.scope': 'Track curves',
     'curveReset.single': 'One curve', 'curveReset.all': 'All curves', 'curveReset.choose': 'Curve to reset', 'curveReset.confirm': 'Reset',
-    'curveReset.allDone': 'All curves on this track were reset.', 'curveReset.singleDone': '“{parameter}” curve reset.',
+    'curveReset.allDone': 'The curves and waveform edits on this track were reset.', 'curveReset.singleDone': '“{parameter}” curve reset.',
     'spatial.punchy': 'Very strong', 'spatial.smooth': 'Gradual', 'spatial.sharp': 'Fast crossing',
     'spatial.distance': 'Distance', 'spatial.near': 'Near', 'spatial.far': 'Far', 'spatial.preview': 'Preview', 'spatial.compare': 'Without 8D', 'spatial.speed': 'Path speed', 'spatial.slow': 'Slow', 'spatial.fast': 'Fast', 'spatial.intensity': '8D intensity', 'spatial.soft': 'Soft', 'spatial.strong': 'Strong', 'spatial.stopPreview': 'Stop preview', 'spatial.previewFailed': 'Could not start preview.',
 

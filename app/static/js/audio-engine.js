@@ -474,6 +474,21 @@ export function clearTimelineSelection(name) {
   return setTimelineSelection(name, null, null);
 }
 
+/** Restore one track's waveform edits to its decoded project audio. */
+export function resetTimelineTrackEdits(name) {
+  const source = timelineBaseBuffers.get(name);
+  if (!source || !tracks[name]) return false;
+  timelineSilenceRanges.delete(name);
+  timelineFades.delete(name);
+  timelineSelections.delete(name);
+  tracks[name] = source;
+  drawWaveform(name, source);
+  updateRegionSelection(name);
+  if (playing && audioCtx) seekMix(playheadOffset);
+  else updateLiveMix();
+  return true;
+}
+
 export function selectEntireTimeline(name) {
   const buffer = tracks[name];
   if (!buffer || buffer.duration <= 0) return false;
