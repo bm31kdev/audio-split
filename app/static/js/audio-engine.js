@@ -621,14 +621,13 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     ramp.classList.add('timeline-fade-in-ramp');
     ramp.setAttribute('viewBox', '0 0 100 100');
     ramp.setAttribute('preserveAspectRatio', 'none');
+    ramp.setAttribute('fill', 'none');
     ramp.setAttribute('aria-hidden', 'true');
     if (fadeInSeconds > 0) {
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', '0');
-      line.setAttribute('y1', '94');
-      line.setAttribute('x2', String(fadeRatio * 100));
-      line.setAttribute('y2', '24');
-      ramp.append(line);
+      const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const fadeEnd = fadeRatio * 100;
+      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} 24 ${fadeEnd} 24`);
+      ramp.append(curve);
     }
     const handle = document.createElement('button');
     handle.type = 'button';
