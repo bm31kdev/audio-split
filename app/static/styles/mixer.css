@@ -29,8 +29,11 @@
 .transport .transport-stop-icon rect { fill: currentColor; stroke: none; }
 .tracks { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 
-/* Every stem uses the same grid: identity, Fx, waveform, and mute. */
-.track { display: grid; width: 100%; min-width: 0; grid-template-columns: 44px minmax(112px, 142px) 42px minmax(150px, 1fr) 118px; align-items: center; gap: 16px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+/* Each track has one clear header row and a full-width editing surface. */
+.track { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.track-heading { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+.track-identity { display: grid; min-width: 0; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; }
+.track-title { min-width: 0; }
 .track.is-solo-active { border-color: color-mix(in srgb, var(--lime) 55%, var(--line)); box-shadow: 0 0 16px #d7ff541c; }
 .track.is-solo-muted { opacity: .42; filter: grayscale(.85) saturate(.55); }
 .track.is-shortcut-cut-target { border-color: var(--lime); box-shadow: 0 0 18px #d7ff5433; }
@@ -44,16 +47,15 @@
 .guitar .track-icon { color: #ffc184; background: #3b2e25; }
 .piano .track-icon { color: #9dc5ff; background: #263248; }
 .other .track-icon { color: #c1b5ff; background: #2b2943; }
-.track-title h3 { font-size: 16px; }
-.track-title p { margin-top: 4px; color: var(--muted); font-size: 12px; }
-.track-actions { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
-.track-actions .track-solo { min-height: 28px; padding: 0 9px; font-size: 10px; }
-.track-actions button.track-reset.audio-button { width: 28px; min-height: 28px; height: 28px; padding: 0; }
-.track-actions button.track-automation.audio-button { width: auto; min-width: 58px; min-height: 28px; height: 28px; gap: 4px; padding: 0 7px; font-size: 10px; }
-.track-automation svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.track-reset svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.track-title h3 { font-size: 16px; line-height: 1.2; }
+.track-title p { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.track-actions { display: flex; align-items: center; justify-self: end; gap: 9px; margin: 0; padding: 5px 7px; background: #121419; border: 1px solid #2b3039; border-radius: 11px; }
+.track-primary-actions, .track-quick-controls { display: flex; align-items: center; gap: 5px; }
+.track-primary-actions .track-solo { min-width: 48px; min-height: 32px; padding: 0 10px; font-size: 10px; }
+.track-actions button.track-reset.audio-button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; }
+.track-reset svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .track .track-actions button.track-solo[aria-pressed="true"] { color: #171b0f; background: var(--lime); border-color: var(--lime); box-shadow: 0 0 14px #d7ff5459; }
-.track-meter { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: var(--muted); font: 9px Consolas, 'Courier New', monospace; }
+.track-meter { display: flex; max-width: 320px; align-items: center; gap: 5px; margin-top: 6px; color: var(--muted); font: 9px Consolas, 'Courier New', monospace; }
 .track-meter-label { flex: 0 0 auto; }
 .track-meter-bar { flex: 1 1 auto; height: 6px; overflow: hidden; background: #0f1116; border: 1px solid #383d47; border-radius: 5px; }
 .track-meter-bar i { display: block; width: 0; height: 100%; background: var(--lime); transition: width .06s linear, background .06s linear; }
@@ -61,7 +63,7 @@
 .track-meter output { min-width: 34px; color: var(--text); text-align: right; }
 
 /* The Fx button remains independent from the track's audio controls. */
-.fx-button { width: 42px; height: 42px; padding: 0; color: #d8ccff; font: 700 12px Consolas, 'Courier New', monospace; letter-spacing: -0.5px; background: #251f36; border-color: #514576; border-radius: 10px; }
+.fx-button { width: 42px; min-width: 42px; height: 32px; padding: 0; color: #d8ccff; font: 700 12px Consolas, 'Courier New', monospace; letter-spacing: -0.5px; background: #251f36; border-color: #514576; border-radius: 10px; }
 .fx-button:hover:not(:disabled) { color: #f4f0ff; background: #34284b; border-color: var(--purple); }
 
 /* Waveform and automation share one visual area without expensive redraws. */
@@ -71,10 +73,10 @@
 .wave-area::-webkit-scrollbar-track { background: #121419; }
 .wave-content { position: relative; width: 100%; min-width: 100%; }
 .wave-area .waveform { display: block; width: 100%; height: 116px; cursor: crosshair; touch-action: none; background: #1c2028; border-radius: 7px; }
-.automation-tools { position: sticky; z-index: 4; left: 0; display: grid; gap: 5px; min-height: 0; padding: 7px 2px 2px; color: var(--muted); font: 10px Consolas, 'Courier New', monospace; }
+.automation-tools { position: sticky; z-index: 4; left: 0; display: grid; gap: 5px; min-height: 0; padding: 7px 8px 8px; color: var(--muted); background: #15171c; border: 1px solid #2e333d; border-top: 0; border-radius: 0 0 8px 8px; font: 10px Consolas, 'Courier New', monospace; }
 .automation-primary-row, .automation-selection-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.automation-primary-row { min-height: 28px; }
-.automation-selection-row { min-height: 27px; flex-wrap: wrap; justify-content: space-between; }
+.automation-primary-row { min-height: 29px; }
+.automation-selection-row { min-height: 29px; flex-wrap: wrap; justify-content: space-between; padding-top: 5px; border-top: 1px solid #292e37; }
 .automation-primary-row .automation-lanes { flex: 1 1 auto; }
 .automation-primary-row .remove-point { margin-left: 1px; }
 .timeline-zoom-controls { display: flex; flex: 0 0 auto; gap: 4px; }
@@ -96,7 +98,7 @@
 .automation-tools button.audio-button.automation-lane { min-height: 25px; flex: 0 0 auto; padding: 0 8px; color: #aeb4c0; background: #181a21; border-color: #343945; border-radius: 999px; font: 9px Consolas, 'Courier New', monospace; }
 .automation-tools button.audio-button.automation-lane:hover:not(:disabled) { color: var(--lime); background: #202816; border-color: #596c38; transform: none; }
 .automation-tools button.audio-button.automation-lane.active { color: #171b0f; background: var(--lime); border-color: var(--lime); }
-.track-quick-controls { display: flex; width: 118px; align-items: center; justify-content: center; gap: 5px; }
+.track-quick-controls { display: flex; align-items: center; gap: 5px; padding-left: 9px; border-left: 1px solid #343943; }
 .pan-curves-trigger[hidden] { display: none; }
 .automation-tools .remove-point { width: 26px; min-height: 26px; flex: 0 0 auto; padding: 0; color: #ffae9b; }
 .timeline-selection-time-controls { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -125,7 +127,7 @@
 
 /* Pan and volume now live on the shared automation curves; retain hidden values for project compatibility. */
 .track-state-inputs[hidden] { display: none; }
-.mute { width: 36px; height: 34px; padding: 0; background: #242934; border-radius: 7px; }
+.track-actions .mute { display: grid; width: 32px; min-width: 32px; height: 32px; min-height: 32px; place-items: center; padding: 0; background: #20232a; border-radius: 8px; }
 .mute[aria-pressed=true] { color: #180b06; background: var(--orange); border-color: var(--orange); }
 .mixer-bottom-bar .export { margin: 0; }
 
@@ -135,10 +137,14 @@
 }
 
 @media (max-width: 850px) {
-  .track { grid-template-columns: 44px minmax(0, 1fr) 42px 118px; }
-  .fx-button { grid-column: 3; grid-row: 1; }
-  .track-quick-controls { grid-column: 4; grid-row: 1; }
-  .wave-area { grid-column: 1 / -1; grid-row: 2; }
+  .track-heading { gap: 10px; }
+  .track-actions { gap: 6px; }
+  .wave-area { min-width: 0; }
+}
+
+@media (max-width: 700px) {
+  .track-heading { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .track-actions { width: 100%; justify-self: stretch; justify-content: space-between; }
 }
 
 @media (max-width: 540px) {
@@ -153,14 +159,16 @@
   .mixer h2 { font-size: 27px; }
   .mixer-bottom-bar { gap: 6px; }
   .save-mix-project { gap: 5px; }
-  .track { grid-template-columns: 40px minmax(0, 1fr) 34px 92px; gap: 8px; padding: 10px; }
-  .track-title p { display: none; }
-  .track-actions { margin-top: 5px; }
+  .track { gap: 9px; padding: 10px; }
+  .track-heading { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .track-identity { grid-template-columns: 38px minmax(0, 1fr); gap: 9px; }
+  .track-icon { width: 38px; height: 38px; }
+  .track-title p { display: block; font-size: 10px; }
   .track-meter { margin-top: 5px; }
-  .fx-button { width: 38px; height: 38px; }
-  .track-quick-controls { width: 92px; gap: 4px; }
-  .mute { width: 32px; }
-  .wave-area { grid-column: 1 / -1; }
+  .track-actions { width: 100%; justify-self: stretch; justify-content: space-between; }
+  .track-primary-actions { gap: 6px; }
+  .track-quick-controls { padding-left: 8px; }
+  .wave-area { grid-column: 1; }
   .automation-tools { gap: 5px; }
   .automation-selection-row { justify-content: flex-start; }
   .timeline-selection-time-controls { margin-left: 0; }

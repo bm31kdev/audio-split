@@ -125,22 +125,56 @@ export function renderTracks(names, savedControls = {}) {
     const volume = saved.volume ?? 100, pan = saved.pan ?? 0, muted = saved.muted ?? false, solo = saved.solo ?? false;
     const soloLabel = t(solo ? 'control.unsolo' : 'control.solo', { track: trackTitle });
     const muteLabel = t(muted ? 'control.unmute' : 'control.mute', { track: trackTitle });
-    const automation = `<div class="automation-tools"><div class="automation-primary-row"><div class="automation-lanes" data-automation-lanes="${name}"></div><span class="automation-time" data-automation-time="${name}">0:00</span><div class="timeline-zoom-controls" role="group" aria-label="${t('timeline.zoomControls')}"><button type="button" class="timeline-zoom-button" data-timeline-zoom-out="${name}" aria-label="${t('timeline.zoomOut')}" title="${t('timeline.zoomOut')}">${lucideIcon('minus', { size: 13 })}</button><button type="button" class="timeline-zoom-button" data-timeline-zoom-in="${name}" aria-label="${t('timeline.zoomIn')}" title="${t('timeline.zoomIn')}">${lucideIcon('plus', { size: 13 })}</button></div><button type="button" class="remove-point" data-automation-remove="${name}" title="${t('automation.remove')}" aria-label="${t('automation.remove')}">${lucideIcon('x', { size: 13 })}</button></div><div class="automation-selection-row"><div class="timeline-selection-actions" role="group" aria-label="${t('timeline.selectionActions')}"><button type="button" data-selection-all="${name}" aria-label="${t('timeline.selectAll', { track: trackTitle })}" title="${t('timeline.selectAll', { track: trackTitle })}">${t('timeline.selectAllShort')}</button><button type="button" data-selection-clear="${name}" aria-label="${t('timeline.clearSelection', { track: trackTitle })}" title="${t('timeline.clearSelection', { track: trackTitle })}">${t('timeline.clearSelectionShort')}</button><button type="button" data-selection-sync="${name}" aria-label="${t('timeline.syncSelection')}" title="${t('timeline.syncSelectionShort')}" disabled>${t('timeline.syncSelectionShort')}</button><button type="button" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button><button type="button" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button></div><div class="timeline-selection-time-controls" data-selection-time-controls="${name}" role="group" aria-label="${t('timeline.selectionTimes')}" hidden><label><span>${t('timeline.selectionStartShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="start" aria-label="${t('timeline.selectionStartTime')}" required></label><label><span>${t('timeline.selectionEndShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="end" aria-label="${t('timeline.selectionEndTime')}" required></label><label><span>${t('timeline.selectionDurationShort')}</span><output data-selection-duration="${name}" aria-label="${t('timeline.selectionDurationLabel')}"></output></label></div></div></div>`;
-    return `<article class="track ${name}" data-track="${name}">
-      <div class="track-icon">${icon(info.icon)}</div>
-      <div class="track-title">
-        <h3>${trackTitle}</h3><p>${trackDetail}</p>
-        <div class="track-actions">
-          <button type="button" class="track-solo" data-button-variant="primary" data-button-size="compact" data-solo="${name}" aria-pressed="${solo}" aria-label="${soloLabel}" title="${soloLabel}">${t('control.soloShort')}</button>
-          <button type="button" class="track-reset" data-button-variant="primary" data-button-size="small-icon" data-track-reset="${name}" aria-label="${t('control.reset', { track: trackTitle })}" title="${t('control.reset', { track: trackTitle })}">${lucideIcon('rotate-ccw', { size: 17 })}</button>
+    const automation = `
+      <div class="automation-tools">
+        <div class="automation-primary-row">
+          <div class="automation-lanes" data-automation-lanes="${name}"></div>
+          <span class="automation-time" data-automation-time="${name}">0:00</span>
+          <div class="timeline-zoom-controls" role="group" aria-label="${t('timeline.zoomControls')}">
+            <button type="button" class="timeline-zoom-button" data-timeline-zoom-out="${name}" aria-label="${t('timeline.zoomOut')}" title="${t('timeline.zoomOut')}">${lucideIcon('minus', { size: 13 })}</button>
+            <button type="button" class="timeline-zoom-button" data-timeline-zoom-in="${name}" aria-label="${t('timeline.zoomIn')}" title="${t('timeline.zoomIn')}">${lucideIcon('plus', { size: 13 })}</button>
+          </div>
+          <button type="button" class="remove-point" data-automation-remove="${name}" title="${t('automation.remove')}" aria-label="${t('automation.remove')}">${lucideIcon('x', { size: 13 })}</button>
         </div>
-        <div class="track-meter" data-track-meter="${name}" role="meter" aria-label="${t('control.level', { track: trackTitle })}" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60" aria-valuetext="−∞">
-          <span class="track-meter-label">${t('control.levelShort')}</span><span class="track-meter-bar"><i data-track-meter-bar="${name}"></i></span><output data-track-meter-value="${name}">−∞</output>
+        <div class="automation-selection-row">
+          <div class="timeline-selection-actions" role="group" aria-label="${t('timeline.selectionActions')}">
+            <button type="button" data-selection-all="${name}" aria-label="${t('timeline.selectAll', { track: trackTitle })}" title="${t('timeline.selectAll', { track: trackTitle })}">${t('timeline.selectAllShort')}</button>
+            <button type="button" data-selection-clear="${name}" aria-label="${t('timeline.clearSelection', { track: trackTitle })}" title="${t('timeline.clearSelection', { track: trackTitle })}">${t('timeline.clearSelectionShort')}</button>
+            <button type="button" data-selection-sync="${name}" aria-label="${t('timeline.syncSelection')}" title="${t('timeline.syncSelectionShort')}" disabled>${t('timeline.syncSelectionShort')}</button>
+            <button type="button" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button>
+            <button type="button" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button>
+          </div>
+          <div class="timeline-selection-time-controls" data-selection-time-controls="${name}" role="group" aria-label="${t('timeline.selectionTimes')}" hidden>
+            <label><span>${t('timeline.selectionStartShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="start" aria-label="${t('timeline.selectionStartTime')}" required></label>
+            <label><span>${t('timeline.selectionEndShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="end" aria-label="${t('timeline.selectionEndTime')}" required></label>
+            <label><span>${t('timeline.selectionDurationShort')}</span><output data-selection-duration="${name}" aria-label="${t('timeline.selectionDurationLabel')}"></output></label>
+          </div>
+        </div>
+      </div>`;
+    return `<article class="track ${name}" data-track="${name}">
+      <div class="track-heading">
+        <div class="track-identity">
+          <div class="track-icon">${icon(info.icon)}</div>
+          <div class="track-title">
+            <h3>${trackTitle}</h3><p>${trackDetail}</p>
+            <div class="track-meter" data-track-meter="${name}" role="meter" aria-label="${t('control.level', { track: trackTitle })}" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-60" aria-valuetext="−∞">
+              <span class="track-meter-label">${t('control.levelShort')}</span><span class="track-meter-bar"><i data-track-meter-bar="${name}"></i></span><output data-track-meter-value="${name}">−∞</output>
+            </div>
+          </div>
+        </div>
+        <div class="track-actions" role="group" aria-label="${trackTitle}">
+          <div class="track-primary-actions">
+            <button type="button" class="track-solo" data-button-variant="primary" data-button-size="compact" data-solo="${name}" aria-pressed="${solo}" aria-label="${soloLabel}" title="${soloLabel}">${t('control.soloShort')}</button>
+            <button type="button" class="track-reset" data-button-variant="primary" data-button-size="small-icon" data-track-reset="${name}" aria-label="${t('control.reset', { track: trackTitle })}" title="${t('control.reset', { track: trackTitle })}">${lucideIcon('rotate-ccw', { size: 17 })}</button>
+            <button type="button" class="fx-button" data-button-variant="primary" data-button-size="fx" data-fx="${name}" aria-label="${t('fx.open', { track: trackTitle })}" title="${t('fx.open', { track: trackTitle })}">Fx</button>
+          </div>
+          <div class="track-quick-controls">
+            <button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button>
+            <button type="button" class="mute pan-curves-trigger" data-button-variant="primary" data-button-size="mute" data-pan-curves="${name}" aria-label="${t('panCurves.open')}" title="${t('panCurves.open')}" hidden><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><path d="M3 12h18" opacity=".35"/></svg></button>
+          </div>
         </div>
       </div>
-      <button type="button" class="fx-button" data-button-variant="primary" data-button-size="fx" data-fx="${name}" aria-label="${t('fx.open', { track: trackTitle })}" title="${t('fx.open', { track: trackTitle })}">Fx</button>
       <div class="wave-area" title="${t('timeline.zoomHint')}"><div class="wave-content" data-wave-content="${name}"><canvas class="waveform" data-waveform="${name}" aria-label="${trackTitle}"></canvas><div class="region-selection" data-region-selection="${name}" role="group" aria-label="${t('timeline.regionSelection')}" hidden><span class="region-selection-bound region-selection-left" aria-hidden="true"></span><div class="region-selection-handle region-selection-handle-left" data-region-selection-handle="start" role="slider" tabindex="0" aria-label="${t('timeline.selectionStart')}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div><span class="region-selection-label" data-region-selection-label="${name}"></span><div class="region-selection-handle region-selection-handle-right" data-region-selection-handle="end" role="slider" tabindex="0" aria-label="${t('timeline.selectionEnd')}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div><span class="region-selection-bound region-selection-right" aria-hidden="true"></span></div><span class="playhead" data-playhead="${name}" role="slider" tabindex="0" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight" aria-label="${t('playhead.label', { track: trackTitle })}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00"></span>${automation}</div></div>
-      <div class="track-quick-controls"><button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button><button type="button" class="mute pan-curves-trigger" data-button-variant="primary" data-button-size="mute" data-pan-curves="${name}" aria-label="${t('panCurves.open')}" title="${t('panCurves.open')}" hidden><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><path d="M3 12h18" opacity=".35"/></svg></button></div>
       <div class="track-state-inputs" hidden><input aria-label="${t('control.volume', { track: trackTitle })}" data-control="${name}" data-param="volume" type="range" min="0" max="150" value="${volume}"><output id="${name}VolumeOut">${volume}</output><input aria-label="${t('control.pan', { track: trackTitle })}" data-control="${name}" data-param="pan" type="range" min="-100" max="100" value="${pan}"><output id="${name}PanOut">${pan}</output></div>
     </article>`;
   }).join('');
