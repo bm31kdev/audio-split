@@ -357,6 +357,17 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
     page.locator("#separateButton").click()
     page.locator("#acceptAnalysisButton").click(timeout=15_000)
     expect(page.locator('[data-waveform="vocals"]')).to_be_visible()
+    playhead_bounds = page.evaluate("""() => {
+      const playhead = document.querySelector('[data-playhead="vocals"]');
+      const controls = document.querySelector('[data-track="vocals"] .automation-tools');
+      return {
+        playheadBottom: playhead.getBoundingClientRect().bottom,
+        controlsTop: controls.getBoundingClientRect().top,
+        confinedToWaveform: playhead.parentElement.classList.contains('waveform-stage'),
+      };
+    }""")
+    assert playhead_bounds["confinedToWaveform"] is True
+    assert playhead_bounds["playheadBottom"] <= playhead_bounds["controlsTop"]
 
     page.evaluate("""async () => {
       const engine = await import('/static/js/audio-engine.js');
