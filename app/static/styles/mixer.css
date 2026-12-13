@@ -4,15 +4,16 @@
 .mixer-header-controls { display: flex; align-items: center; gap: 14px; }
 .history-controls { display: flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); }
 .mixer h2 { font-size: 34px; }
-.mixer-bottom-bar { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); align-items: stretch; gap: 12px; margin-top: 20px; }
+.mixer-bottom-bar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(430px, 1fr); align-items: stretch; gap: 12px; margin-top: 20px; }
 .mixer-action-group { display: grid; min-width: 0; align-content: start; gap: 9px; padding: 12px; background: #14161b; border: 1px solid var(--line); border-radius: 12px; }
 .mixer-action-caption { margin: 0; color: var(--muted); font: 700 9px Consolas, 'Courier New', monospace; letter-spacing: .09em; text-transform: uppercase; }
 .mixer-action-buttons { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mixer-action-buttons > button { min-height: 38px; margin: 0; }
 .mixer-action-buttons .spatialize-8d-button { white-space: nowrap; }
-.mixer-project-group .mixer-action-buttons { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mixer-project-group .mixer-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mixer-project-group .mixer-action-buttons > button { width: 100%; min-width: 0; }
-.mixer-project-group .mixer-action-buttons > .save-mix-project { min-height: 42px; justify-content: flex-start; gap: 10px; padding: 0 14px; white-space: normal; }
+.mixer-project-group .mixer-action-buttons > .save-mix-project { min-height: 42px; justify-content: center; gap: 8px; padding: 6px 12px; text-align: center; white-space: normal; }
+.mixer-project-group .mixer-action-buttons > #exportButton { min-height: 42px; justify-content: center; gap: 8px; padding: 6px 12px; text-align: center; white-space: normal; }
 .save-mix-project span { min-width: 0; line-height: 1.25; }
 .save-mix-project { min-height: 38px; gap: 8px; padding: 0 12px; font-size: 10px; }
 .save-mix-project svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

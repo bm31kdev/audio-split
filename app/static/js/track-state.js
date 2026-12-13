@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, setTrackTargets, refreshAutomation } from './audio-engine.js';
+import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineSilenceRanges, setTrackTargets, refreshAutomation } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial-audio.js';
@@ -77,6 +77,7 @@ export function savePayload() {
     effects: Object.fromEntries(names.map(name => [name, effectsByTrack[name] || { ...effectDefaults }])),
     automation,
     smoothing: getSmoothingOptions(),
+    timelineSilenceRanges: getTimelineSilenceRanges(),
   };
 }
 function syncSoloTrackStyles() {
@@ -141,6 +142,7 @@ export function renderTracks(names, savedControls = {}) {
             <button type="button" data-selection-all="${name}" aria-label="${t('timeline.selectAll', { track: trackTitle })}" title="${t('timeline.selectAll', { track: trackTitle })}">${t('timeline.selectAllShort')}</button>
             <button type="button" data-selection-clear="${name}" aria-label="${t('timeline.clearSelection', { track: trackTitle })}" title="${t('timeline.clearSelection', { track: trackTitle })}">${t('timeline.clearSelectionShort')}</button>
             <button type="button" data-selection-sync="${name}" aria-label="${t('timeline.syncSelection')}" title="${t('timeline.syncSelectionShort')}" disabled>${t('timeline.syncSelectionShort')}</button>
+            <button type="button" data-selection-silence="${name}" aria-label="${t('timeline.silenceSelectionTitle')}" title="${t('timeline.silenceSelectionTitle')}" disabled>${t('timeline.silenceSelectionShort')}</button>
             <button type="button" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button>
             <button type="button" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button>
           </div>

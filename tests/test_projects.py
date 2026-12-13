@@ -5,6 +5,7 @@ import zipfile
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.routes import projects as project_routes, separation as separation_routes
 from app.errors import StudioError
@@ -27,6 +28,25 @@ def test_project_state_accepts_guitar_and_piano_controls():
     })
 
 
+def test_project_state_validates_persisted_non_ripple_timeline_edits():
+    validate_project_state({
+        "timelineSilenceRanges": {
+            "vocals": [
+                {"startSeconds": 0.25, "endSeconds": 1.5},
+                {"startSeconds": 3, "endSeconds": 4},
+            ],
+        },
+    })
+    with pytest.raises(HTTPException):
+        validate_project_state({"timelineSilenceRanges": {
+            "vocals": [{"startSeconds": 2, "endSeconds": 1}],
+        }})
+    with pytest.raises(HTTPException):
+        validate_project_state({"timelineSilenceRanges": {
+            "unexpected-track": [{"startSeconds": 0, "endSeconds": 1}],
+        }})
+
+
 def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, monkeypatch, wav_bytes, fake_audio_tools):
     config = separation_routes.ENGINE_REGISTRY.get("htdemucs_6s")
     monkeypatch.setitem(config, "selectable", True)
@@ -40,6 +60,7 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
         "jobId": job["jobId"], "name": "Six stem song", "sourceName": "song.wav",
         "mode": "six_stems", "engine": "htdemucs_6s",
         "settings": {"guitar": {"volume": 80}, "piano": {"pan": -20}},
+        "timelineSilenceRanges": {"vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}]},
     })
     assert saved.status_code == 200, saved.text
     project = client.get(f"/api/library/projects/{saved.json()['id']}")
@@ -47,6 +68,9 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
     assert project.json()["mode"] == "six_stems"
     assert set(project.json()["stems"]) == {"vocals", "drums", "bass", "guitar", "piano", "other"}
     assert project.json()["settings"]["guitar"]["volume"] == 80
+    assert project.json()["timelineSilenceRanges"] == {
+        "vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}],
+    }
     refined = client.post("/api/separations/refine", json={"projectId": saved.json()["id"]})
     assert refined.status_code == 200, refined.text
     assert set(refined.json()["stems"]) == set(project.json()["stems"])
@@ -66,6 +90,11 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
     with zipfile.ZipFile(io.BytesIO(archive.content)) as bundle:
         assert "stems/guitar.wav" in bundle.namelist()
         assert "stems/piano.wav" in bundle.namelist()
+        manifest_path = next(name for name in bundle.namelist() if name.endswith("project.json"))
+        archived_manifest = json.loads(bundle.read(manifest_path))
+        assert archived_manifest["timelineSilenceRanges"] == {
+            "vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}],
+        }
 
 
 def test_folder_archive_contains_every_saved_project_and_audio(client, saved_project, upload_audio, wav_bytes):

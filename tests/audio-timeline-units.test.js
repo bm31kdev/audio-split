@@ -25,6 +25,30 @@ test('rejects empty, reversed, negative, or non-finite selections', async () => 
   }
 });
 
+test('merges non-ripple silence edits while clamping them to the track duration', async () => {
+  const { normalizeTimelineSilenceRanges } = await import(unitsUrl.href);
+  assert.deepEqual(normalizeTimelineSilenceRanges([
+    { startSeconds: 2, endSeconds: 3 },
+    { startSeconds: 1, endSeconds: 2.5 },
+    { startSeconds: 9, endSeconds: 12 },
+    { startSeconds: -2, endSeconds: 0.25 },
+  ], 10), [
+    { startSeconds: 0, endSeconds: 0.25 },
+    { startSeconds: 1, endSeconds: 3 },
+    { startSeconds: 9, endSeconds: 10 },
+  ]);
+});
+
+test('silences only selected sample frames and preserves timeline length', async () => {
+  const { applyTimelineSilenceRanges } = await import(unitsUrl.href);
+  const samples = Float32Array.from([1, 0.5, -0.5, 0.25, 1, -1]);
+  const result = applyTimelineSilenceRanges(samples, 2, [
+    { startSeconds: 0.5, endSeconds: 1.5 },
+  ]);
+  assert.equal(result.length, 6);
+  assert.deepEqual([...result], [1, 0, 0, 0.25, 1, -1]);
+});
+
 test('chooses finer timeline tick intervals as the waveform gains pixel width', async () => {
   const { timelineTickStep } = await import(unitsUrl.href);
   const duration = 180, minimumSpacing = 64;

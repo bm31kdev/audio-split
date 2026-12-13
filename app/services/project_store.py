@@ -179,8 +179,24 @@ def validate_project_state(payload: dict) -> None:
     effects = payload.get("effects", {})
     automation = payload.get("automation", {})
     smoothing = payload.get("smoothing", {})
-    if not all(isinstance(value, dict) for value in (settings, effects, automation, smoothing)):
+    silence_ranges = payload.get("timelineSilenceRanges", {})
+    if not all(isinstance(value, dict) for value in (settings, effects, automation, smoothing, silence_ranges)):
         raise HTTPException(400, "Project settings, effects, automation, and smoothing must be JSON objects.")
+
+    for track, ranges in silence_ranges.items():
+        if track not in allowed_tracks or not isinstance(ranges, list) or len(ranges) > 10_000:
+            raise HTTPException(400, "Project contains invalid timeline edits.")
+        previous_end = -1.0
+        for region in ranges:
+            if not isinstance(region, dict) or set(region) != {"startSeconds", "endSeconds"}:
+                raise HTTPException(400, "Project contains invalid timeline edit bounds.")
+            start, end = region.get("startSeconds"), region.get("endSeconds")
+            if (isinstance(start, bool) or isinstance(end, bool)
+                    or not isinstance(start, (int, float)) or not isinstance(end, (int, float))
+                    or not math.isfinite(start) or not math.isfinite(end)
+                    or start < previous_end or start < 0 or end <= start):
+                raise HTTPException(400, "Project contains invalid timeline edit bounds.")
+            previous_end = end
 
     if set(smoothing) - {"enabled", "intensity", "preserveClarity", "preserveTransients"}:
         raise HTTPException(400, "Project contains unknown smoothing settings.")
@@ -425,7 +441,7 @@ def validate_project_manifest(payload: dict, project_dir: Path, folder_id: str) 
     if isinstance(schema_version, bool) or schema_version != 1:
         raise HTTPException(500, "Local project metadata uses an unsupported schema version.")
     try:
-        validate_project_state({key: payload.get(key, {}) for key in ("settings", "effects", "automation", "smoothing")})
+        validate_project_state({key: payload.get(key, {}) for key in ("settings", "effects", "automation", "smoothing", "timelineSilenceRanges")})
         validate_mix_transform(payload.get("transform", {}))
     except HTTPException as exc:
         raise HTTPException(500, "Local project mixer settings are invalid.") from exc

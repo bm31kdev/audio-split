@@ -2,7 +2,7 @@ import {
   $, tracks, MAX_DECODED_STEM_BYTES, status, startSeparationProgressPolling,
   stopSeparationProgressPolling, ensureAudioContext, getAudioContext, stemInfo,
   setTransportState, setPlaybackLabel, ensureAutomation, drawWaveform,
-  refreshAutomation, apiJson, uploadFormDataWithProgress,
+  refreshAutomation, apiJson, uploadFormDataWithProgress, setTimelineBaseBuffer,
 } from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
@@ -97,6 +97,7 @@ export function createSeparationWorkflow({ state, deps }) {
       if ($('#projectNameInput')) $('#projectNameInput').value = file.name.replace(/\.[^.]+$/, '');
       decoded.forEach(([name, buffer]) => {
         tracks[name] = buffer;
+        setTimelineBaseBuffer(name, buffer);
         ensureAutomation(name, buffer.duration);
       });
       renderTracks(names);

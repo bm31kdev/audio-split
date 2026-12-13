@@ -16,6 +16,45 @@ export function createTimelineSelection(startSeconds, endSeconds) {
   return Object.freeze({ startSeconds, endSeconds });
 }
 
+// Store edits as half-open time ranges so they can be applied without shifting
+// neighboring audio or modifying the project's source files.
+export function normalizeTimelineSilenceRanges(ranges, durationSeconds) {
+  assertFinite(durationSeconds, 'durationSeconds');
+  if (durationSeconds <= 0 || !Array.isArray(ranges)) {
+    throw new RangeError('A positive duration and a range list are required.');
+  }
+  const sorted = ranges.map((range) => {
+    const startSeconds = Number(range?.startSeconds);
+    const endSeconds = Number(range?.endSeconds);
+    assertFinite(startSeconds, 'startSeconds');
+    assertFinite(endSeconds, 'endSeconds');
+    const start = Math.max(0, Math.min(durationSeconds, startSeconds));
+    const end = Math.max(0, Math.min(durationSeconds, endSeconds));
+    return { startSeconds: start, endSeconds: end };
+  }).filter(range => range.endSeconds > range.startSeconds)
+    .sort((a, b) => a.startSeconds - b.startSeconds);
+  const merged = [];
+  for (const range of sorted) {
+    const previous = merged.at(-1);
+    if (previous && range.startSeconds <= previous.endSeconds) {
+      previous.endSeconds = Math.max(previous.endSeconds, range.endSeconds);
+    } else merged.push({ ...range });
+  }
+  return merged;
+}
+
+export function applyTimelineSilenceRanges(samples, sampleRate, ranges) {
+  if (!(samples instanceof Float32Array)) throw new TypeError('samples must be a Float32Array.');
+  assertSampleRate(sampleRate);
+  const frames = samples.length;
+  for (const range of normalizeTimelineSilenceRanges(ranges, frames / sampleRate)) {
+    const start = Math.min(frames, Math.round(range.startSeconds * sampleRate));
+    const end = Math.min(frames, Math.round(range.endSeconds * sampleRate));
+    samples.fill(0, start, end);
+  }
+  return samples;
+}
+
 export function timelineTickStep(durationSeconds, pixelWidth, minimumSpacing = 64) {
   assertFinite(durationSeconds, 'durationSeconds');
   assertFinite(pixelWidth, 'pixelWidth');

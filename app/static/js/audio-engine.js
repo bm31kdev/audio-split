@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -47,6 +47,8 @@ export function getWidthTarget() { return widthTarget; }
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
 let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null;
 const timelineSelections = new Map();
+const timelineBaseBuffers = new Map();
+const timelineSilenceRanges = new Map();
 const timelineCutMarkers = new Map();
 const timelineSplits = new Map();
 let nextTimelineCutMarkerId = 1;
@@ -389,6 +391,68 @@ export function getTimelineSelection(name) {
   return selection ? { ...selection } : null;
 }
 
+function renderTimelineEdits(name) {
+  const source = timelineBaseBuffers.get(name);
+  if (!source) return false;
+  const ranges = timelineSilenceRanges.get(name) || [];
+  if (!ranges.length) {
+    tracks[name] = source;
+    updateRegionSelection(name);
+    return true;
+  }
+  const rendered = audioCtx.createBuffer(source.numberOfChannels, source.length, source.sampleRate);
+  for (let channel = 0; channel < source.numberOfChannels; channel += 1) {
+    const samples = new Float32Array(source.length);
+    source.copyFromChannel(samples, channel);
+    applyTimelineSilenceRanges(samples, source.sampleRate, ranges);
+    rendered.copyToChannel(samples, channel);
+  }
+  tracks[name] = rendered;
+  drawWaveform(name, rendered);
+  updateRegionSelection(name);
+  updateLiveMix();
+  return true;
+}
+
+export function setTimelineBaseBuffer(name, buffer) {
+  if (!name || !buffer) return false;
+  timelineBaseBuffers.set(name, buffer);
+  return renderTimelineEdits(name);
+}
+
+export function getTimelineSilenceRanges() {
+  return Object.fromEntries([...timelineSilenceRanges].map(([name, ranges]) => [
+    name, ranges.map(range => ({ ...range })),
+  ]));
+}
+
+export function restoreTimelineSilenceRanges(payload = {}) {
+  timelineSilenceRanges.clear();
+  for (const [name, buffer] of Object.entries(tracks)) {
+    const ranges = payload?.[name];
+    if (!Array.isArray(ranges)) continue;
+    const normalized = normalizeTimelineSilenceRanges(ranges, buffer.duration);
+    if (normalized.length) timelineSilenceRanges.set(name, normalized);
+  }
+  Object.keys(tracks).forEach(name => renderTimelineEdits(name));
+}
+
+export function silenceTimelineSelection(name) {
+  const source = timelineBaseBuffers.get(name);
+  const selection = timelineSelections.get(name);
+  if (!source || !selection) return false;
+  const existing = timelineSilenceRanges.get(name) || [];
+  const ranges = normalizeTimelineSilenceRanges([
+    ...existing,
+    { startSeconds: selection.startSeconds, endSeconds: selection.endSeconds },
+  ], source.duration);
+  if (ranges.length > 10_000) return false;
+  timelineSilenceRanges.set(name, ranges);
+  renderTimelineEdits(name);
+  markProjectDirty();
+  return true;
+}
+
 export function clearTimelineSelection(name) {
   return setTimelineSelection(name, null, null);
 }
@@ -423,6 +487,8 @@ export function getTimelineCutMarkers(name) {
 export function clearTimelineCutMarkers() {
   timelineCutMarkers.clear();
   timelineSplits.clear();
+  timelineBaseBuffers.clear();
+  timelineSilenceRanges.clear();
   document.querySelectorAll('[data-cut-markers]').forEach(layer => layer.remove());
 }
 
@@ -442,6 +508,11 @@ export function scaleTimelineCutMarkers(name, scale) {
       seconds: marker.seconds * scale,
     })));
   }
+  const ranges = timelineSilenceRanges.get(name);
+  if (ranges) timelineSilenceRanges.set(name, ranges.map(range => ({
+    startSeconds: range.startSeconds * scale,
+    endSeconds: range.endSeconds * scale,
+  })));
 }
 
 export function addTimelineCutMarker(name, seconds = playheadOffset) {
@@ -575,6 +646,10 @@ export function renderTimelineCutMarkers(name) {
 export function updateRegionSelection(name) {
   const canSynchronize = timelineSelections.has(name) && Object.keys(tracks).length > 1;
   document.querySelectorAll('[data-selection-sync]').forEach(button => { button.disabled = !canSynchronize; });
+  document.querySelectorAll('[data-selection-silence]').forEach(button => {
+    button.disabled = !timelineSelections.has(button.dataset.selectionSilence)
+      || !timelineBaseBuffers.has(button.dataset.selectionSilence);
+  });
   const region = document.querySelector(`[data-region-selection="${name}"]`);
   if (!region) return;
   const buffer = tracks[name];
@@ -1247,6 +1322,25 @@ export function bindAutomation() {
       const { synced, skipped } = synchronizeTimelineSelection(button.dataset.selectionSync);
       if (!synced && !skipped) return;
       status(t('timeline.selectionSyncDone', { synced, skipped }));
+    });
+  });
+  document.querySelectorAll('[data-selection-silence]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.selectionSilence;
+      if (!timelineSelections.has(name)) {
+        status(t('timeline.silenceSelectionRequired'), true);
+        return;
+      }
+      if (!silenceTimelineSelection(name)) {
+        status(t('timeline.silenceSelectionFailed'), true);
+        return;
+      }
+      const selection = timelineSelections.get(name);
+      status(t('timeline.silenceSelectionDone', {
+        track: t(stemInfo[name].titleKey),
+        start: formatTimelineTick(selection.startSeconds, 0.000001),
+        end: formatTimelineTick(selection.endSeconds, 0.000001),
+      }));
     });
   });
   document.querySelectorAll('[data-waveform]').forEach(canvas => {

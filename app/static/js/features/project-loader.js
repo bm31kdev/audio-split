@@ -2,7 +2,7 @@ import {
   $, tracks, effectsByTrack, automationByTrack, MAX_DECODED_STEM_BYTES,
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
-  autosaveNotice,
+  autosaveNotice, setTimelineBaseBuffer, restoreTimelineSilenceRanges,
 } from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
@@ -58,6 +58,7 @@ export function createProjectLoader({ state, deps }) {
       state.currentMixTransform.pitchTrack = defaultPitchTrack(project.stems, state.currentMixTransform.pitchTrack);
       decoded.forEach(([name, buffer]) => {
         tracks[name] = buffer;
+        setTimelineBaseBuffer(name, buffer);
         effectsByTrack[name] = { ...effectDefaults, ...(project.effects?.[name] || {}) };
         const curve = project.automation?.[name] || { points: [{ time: 0, pan: 0 }, { time: buffer.duration, pan: 0 }], selected: 0 };
         const ratio = Number(state.currentMixTransform.tempoRatio) || 1;
@@ -96,6 +97,7 @@ export function createProjectLoader({ state, deps }) {
           status(getLanguage() === 'en' ? `Saved tempo/pitch settings could not be restored: ${detail}. The original project audio is loaded.` : `Les réglages de tempo/tonalité n’ont pas pu être restaurés : ${detail}. L’audio original du projet est chargé.`, true);
         }
       }
+      restoreTimelineSilenceRanges(project.timelineSilenceRanges || {});
       autosaveNotice('ready');
       requestAnimationFrame(() => { project.stems.forEach(name => drawWaveform(name, tracks[name])); project.stems.forEach(refreshAutomation); });
       showAppPage('studio', { updateUrl: false });

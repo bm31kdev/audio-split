@@ -344,6 +344,98 @@ def test_curve_endpoints_can_be_dragged_and_deleted_without_moving_playhead(chec
     assert saved_curve["points"] == [] and saved_curve["lanes"]["volume"] == []
 
 
+def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positions(
+    checked_page, studio_url, wav_bytes,
+):
+    page = checked_page
+    page.goto(f"{studio_url}/#home")
+    expect(page.locator("#musicAnalysisModal")).to_be_attached()
+    page.locator('input[name="splitMode"][value="simple"]').check()
+    page.locator("#fileInput").set_input_files({
+        "name": "Non-ripple.wav", "mimeType": "audio/wav", "buffer": wav_bytes,
+    })
+    page.locator("#separateButton").click()
+    page.locator("#acceptAnalysisButton").click(timeout=15_000)
+    expect(page.locator('[data-waveform="vocals"]')).to_be_visible()
+
+    page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      window.__silenceTest = {
+        duration: engine.tracks.vocals.duration,
+        sampleRate: engine.tracks.vocals.sampleRate,
+        playhead: engine.playheadOffset,
+        voice: engine.tracks.vocals.getChannelData(0).slice(),
+        accompaniment: engine.tracks.accompaniment.getChannelData(0).slice(),
+      };
+      engine.setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
+    delete_button = page.locator('[data-selection-silence="vocals"]')
+    expect(delete_button).to_be_enabled()
+    delete_button.click()
+
+    result = page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      const vocals = engine.tracks.vocals;
+      const voice = vocals.getChannelData(0);
+      const start = Math.round(0.5 * vocals.sampleRate);
+      const end = Math.round(1.5 * vocals.sampleRate);
+      return {
+        duration: vocals.duration,
+        selectedIsSilent: voice.slice(start, end).every(sample => sample === 0),
+        beforeUnchanged: voice[100] === window.__silenceTest.voice[100],
+        afterUnchanged: voice[end + 100] === window.__silenceTest.voice[end + 100],
+        otherTrackUnchanged: engine.tracks.accompaniment.getChannelData(0)
+          .every((sample, index) => sample === window.__silenceTest.accompaniment[index]),
+        playheadUnchanged: engine.playheadOffset === window.__silenceTest.playhead,
+        savedRange: engine.getTimelineSilenceRanges().vocals,
+      };
+    }""")
+    assert result["duration"] == pytest.approx(3)
+    assert result["selectedIsSilent"] is True
+    assert result["beforeUnchanged"] is True
+    assert result["afterUnchanged"] is True
+    assert result["otherTrackUnchanged"] is True
+    assert result["playheadUnchanged"] is True
+    assert result["savedRange"] == [{"startSeconds": 0.5, "endSeconds": 1.5}]
+
+    expect(page.locator("#undoButton")).to_be_enabled()
+    page.locator("#undoButton").click()
+    restored = page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      const buffer = engine.tracks.vocals;
+      const samples = buffer.getChannelData(0);
+      const start = Math.round(0.5 * buffer.sampleRate);
+      const end = Math.round(1.5 * buffer.sampleRate);
+      return {
+        ranges: engine.getTimelineSilenceRanges().vocals || [],
+        restoredRegion: samples.slice(start, end).every((sample, index) =>
+          sample === window.__silenceTest.voice[index + start]),
+        duration: buffer.duration,
+      };
+    }""")
+    assert restored["ranges"] == []
+    assert restored["restoredRegion"] is True
+    assert restored["duration"] == pytest.approx(3)
+
+    expect(page.locator("#redoButton")).to_be_enabled()
+    page.locator("#redoButton").click()
+    expect(page.locator("#undoButton")).to_be_enabled()
+    expect(page.locator("[data-selection-silence='vocals']")).to_be_enabled()
+    redone = page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      const buffer = engine.tracks.vocals;
+      const samples = buffer.getChannelData(0);
+      const start = Math.round(0.5 * buffer.sampleRate);
+      const end = Math.round(1.5 * buffer.sampleRate);
+      return {
+        ranges: engine.getTimelineSilenceRanges().vocals || [],
+        selectedIsSilent: samples.slice(start, end).every(sample => sample === 0),
+      };
+    }""")
+    assert redone["ranges"] == [{"startSeconds": 0.5, "endSeconds": 1.5}]
+    assert redone["selectedIsSilent"] is True
+
+
 def test_transform_modal_can_rerun_music_analysis(checked_page, studio_url, wav_bytes):
     page = checked_page
     page.add_init_script("""
