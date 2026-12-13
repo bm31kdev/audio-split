@@ -68,23 +68,37 @@
     <section id="studioPage" class="app-page hidden"><section id="mixer" class="mixer hidden">
       <div class="mixer-top">
         <div><p class="eyebrow" data-i18n="mixer.eyebrow">MIXAGE</p><h2 data-i18n="mixer.title">Vos pistes</h2></div>
-        <div class="transport-group" role="group" aria-label="Commandes de lecture" data-i18n-aria-label="mixer.playbackGroup">
-          <div class="transport">
+        <div class="mixer-header-controls">
+          <div class="transport-group" role="group" aria-label="Commandes de lecture" data-i18n-aria-label="mixer.playbackGroup">
+            <div class="transport">
+              <button data-button-variant="secondary" id="playButton" class="play" type="button" aria-label="Écouter le mix" title="Écouter le mix"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8V4Z"/></svg></button>
+              <button data-button-variant="primary" id="stopButton" class="transport-stop" type="button" aria-label="Arrêter" title="Arrêter" disabled data-i18n-title="stop.title" data-i18n-aria-label="stop.title"><svg class="lucide transport-stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
+            </div>
+          </div>
+          <div class="history-controls" role="group" aria-label="Historique des modifications" data-i18n-aria-label="mixer.historyGroup">
             <button data-button-variant="primary" id="undoButton" class="history-button" type="button" aria-label="Annuler la dernière modification" title="Annuler la dernière modification" data-i18n-title="history.undo" data-i18n-aria-label="history.undo" disabled><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a8 8 0 0 0-13.7-5.7L3 13"/></svg></button>
             <button data-button-variant="primary" id="redoButton" class="history-button" type="button" aria-label="Rétablir la dernière modification" title="Rétablir la dernière modification" data-i18n-title="history.redo" data-i18n-aria-label="history.redo" disabled><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a8 8 0 0 1 13.7-5.7L21 13"/></svg></button>
-            <button data-button-variant="secondary" id="playButton" class="play" type="button" aria-label="Écouter le mix" title="Écouter le mix"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8V4Z"/></svg></button>
-            <button data-button-variant="primary" id="stopButton" class="transport-stop" type="button" aria-label="Arrêter" title="Arrêter" disabled data-i18n-title="stop.title" data-i18n-aria-label="stop.title"><svg class="lucide transport-stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
           </div>
         </div>
       </div>
       <div id="tracks" class="tracks"></div>
       <div class="mixer-bottom-bar" role="group" aria-label="Outils du mix" data-i18n-aria-label="mixer.toolsGroup">
-        <button type="button" id="transformOpenButton" data-button-variant="primary" class="transform-open" data-i18n="transform.open">Tempo et tonalité</button>
-        <button type="button" id="refineOpenButton" data-button-variant="secondary" data-i18n="refine.open" disabled>Retouche IA</button>
-        <button type="button" id="smoothTracksButton" data-button-variant="secondary" data-i18n="smooth.open">Lisser les pistes</button>
-        <button type="button" id="spatialize8dButton" data-button-variant="secondary" class="spatialize-8d-button" data-i18n="spatial.action" data-i18n-title="spatial.description" data-i18n-aria-label="spatial.action">Transformer en 8D</button>
-        <button type="button" data-button-variant="secondary" id="saveMixAsProjectButton" class="save-mix-project"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><span>Enregistrer dans Projets</span></button>
-        <button data-button-variant="secondary" id="exportButton" class="export" disabled><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg><span data-i18n="export">Exporter le mixage WAV stéréo</span></button>
+        <section class="mixer-action-group mixer-process-group" role="group" aria-label="Traitements audio" data-i18n-aria-label="mixer.processingGroup">
+          <h3 class="mixer-action-caption" data-i18n="mixer.processingGroup">Traitements audio</h3>
+          <div class="mixer-action-buttons">
+            <button type="button" id="transformOpenButton" data-button-variant="primary" class="transform-open" data-i18n="transform.open">Tempo et tonalité</button>
+            <button type="button" id="spatialize8dButton" data-button-variant="secondary" class="spatialize-8d-button" data-i18n="spatial.action" data-i18n-title="spatial.description" data-i18n-aria-label="spatial.action">Transformer en 8D</button>
+            <button type="button" id="refineOpenButton" data-button-variant="secondary" data-i18n="refine.open" disabled>Retouche IA</button>
+            <button type="button" id="smoothTracksButton" data-button-variant="secondary" data-i18n="smooth.open">Lisser les pistes</button>
+          </div>
+        </section>
+        <section class="mixer-action-group mixer-project-group" role="group" aria-label="Projet et export" data-i18n-aria-label="mixer.deliveryGroup">
+          <h3 class="mixer-action-caption" data-i18n="mixer.deliveryGroup">Projet et export</h3>
+          <div class="mixer-action-buttons">
+            <button type="button" data-button-variant="secondary" id="saveMixAsProjectButton" class="save-mix-project"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><span data-i18n="mixer.saveProject">Enregistrer dans Projets</span></button>
+            <button data-button-variant="secondary" id="exportButton" class="export" disabled><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg><span data-i18n="export">Exporter le mixage WAV stéréo</span></button>
+          </div>
+        </section>
       </div>
     </section></section>
     <div id="transformModal" class="fx-modal" aria-hidden="true">

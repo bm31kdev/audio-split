@@ -1,19 +1,27 @@
 /* Mixer layout, generated stem cards, and Web Audio control surfaces. */
 .mixer { margin-top: 48px; }
-.mixer-top { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+.mixer-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.mixer-header-controls { display: flex; align-items: center; gap: 14px; }
+.history-controls { display: flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); }
 .mixer h2 { font-size: 34px; }
-.mixer-bottom-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 22px; }
-.mixer-bottom-bar > button { min-height: 38px; }
-.mixer-bottom-bar .spatialize-8d-button { white-space: nowrap; }
+.mixer-bottom-bar { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); align-items: stretch; gap: 12px; margin-top: 20px; }
+.mixer-action-group { display: grid; min-width: 0; align-content: start; gap: 9px; padding: 12px; background: #14161b; border: 1px solid var(--line); border-radius: 12px; }
+.mixer-action-caption { margin: 0; color: var(--muted); font: 700 9px Consolas, 'Courier New', monospace; letter-spacing: .09em; text-transform: uppercase; }
+.mixer-action-buttons { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mixer-action-buttons > button { min-height: 38px; margin: 0; }
+.mixer-action-buttons .spatialize-8d-button { white-space: nowrap; }
+.mixer-project-group .mixer-action-buttons > button { flex: 1 1 145px; }
 .save-mix-project { min-height: 38px; gap: 8px; padding: 0 12px; font-size: 10px; }
 .save-mix-project svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .transport { display: flex; gap: 8px; }
 .transport-group { display: flex; flex: 0 0 auto; align-items: center; }
 .transport button { width: 38px; height: 38px; padding: 0; border-radius: 11px; }
 .transport svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.transport .history-button { color: #c5cad3; background: #222630; border-color: #414652; }
-.transport .history-button:hover:not(:disabled) { color: var(--lime); background: #292e24; border-color: #596c38; }
-.transport .history-button:disabled { opacity: .38; }
+.history-controls button { width: 38px; height: 38px; padding: 0; border-radius: 11px; }
+.history-controls svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.history-controls .history-button { color: #c5cad3; background: #222630; border-color: #414652; }
+.history-controls .history-button:hover:not(:disabled) { color: var(--lime); background: #292e24; border-color: #596c38; }
+.history-controls .history-button:disabled { opacity: .38; }
 .transport .play { color: #111709; background: var(--lime); border-color: var(--lime); }
 .transport .play svg path { fill: currentColor; stroke: currentColor; }
 .transport .transport-stop { color: #d8dce4; background: #222630; border-color: #414652; }
@@ -122,6 +130,10 @@
 .mixer-bottom-bar .export { margin: 0; }
 
 /* Keep generated tracks usable when the available width changes. */
+@media (max-width: 980px) {
+  .mixer-bottom-bar { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 850px) {
   .track { grid-template-columns: 44px minmax(0, 1fr) 42px 118px; }
   .fx-button { grid-column: 3; grid-row: 1; }
@@ -130,10 +142,16 @@
 }
 
 @media (max-width: 540px) {
-  .mixer-top { align-items: center; gap: 8px; }
+  .mixer-top { align-items: center; flex-wrap: wrap; gap: 8px; }
+  .mixer-header-controls { gap: 8px; }
+  .history-controls { gap: 4px; padding-left: 8px; }
+  .mixer-bottom-bar { gap: 8px; margin-top: 14px; }
+  .mixer-action-group { padding: 10px; }
+  .mixer-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .mixer-action-buttons > button { width: 100%; min-width: 0; min-height: 42px; padding: 5px 7px; font-size: 9px; line-height: 1.2; white-space: normal; }
+  .mixer-project-group .mixer-action-buttons > button { flex: initial; }
   .mixer h2 { font-size: 27px; }
-  .mixer-bottom-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .mixer-bottom-bar > button { min-width: 0; min-height: 44px; padding: 4px 7px; font-size: 9px; line-height: 1.2; white-space: normal; }
+  .mixer-bottom-bar { gap: 6px; }
   .save-mix-project { gap: 5px; }
   .track { grid-template-columns: 40px minmax(0, 1fr) 34px 92px; gap: 8px; padding: 10px; }
   .track-title p { display: none; }
