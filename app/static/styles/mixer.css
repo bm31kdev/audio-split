@@ -81,8 +81,8 @@
 .automation-primary-row { min-height: 29px; }
 .automation-selection-row { min-height: 29px; flex-wrap: wrap; justify-content: space-between; padding-top: 5px; border-top: 1px solid #292e37; }
 .automation-primary-row .automation-lanes { flex: 1 1 auto; }
-.automation-primary-row .remove-point { margin-left: 1px; }
-.timeline-zoom-controls { display: flex; flex: 0 0 auto; gap: 4px; }
+.automation-primary-row .remove-point { margin-left: 0; }
+.timeline-zoom-controls { display: flex; flex: 0 0 auto; gap: 7px; }
 .automation-tools .timeline-zoom-controls button.audio-button.timeline-zoom-button { width: 26px; height: 26px; min-height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 50%; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; }
 .timeline-zoom-button:hover:not(:disabled) { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-zoom-button:disabled { opacity: .38; cursor: default; }
