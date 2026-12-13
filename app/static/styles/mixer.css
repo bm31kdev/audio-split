@@ -10,7 +10,10 @@
 .mixer-action-buttons { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mixer-action-buttons > button { min-height: 38px; margin: 0; }
 .mixer-action-buttons .spatialize-8d-button { white-space: nowrap; }
-.mixer-project-group .mixer-action-buttons > button { flex: 1 1 145px; }
+.mixer-project-group .mixer-action-buttons { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mixer-project-group .mixer-action-buttons > button { width: 100%; min-width: 0; }
+.mixer-project-group .mixer-action-buttons > .save-mix-project { min-height: 42px; justify-content: flex-start; gap: 10px; padding: 0 14px; white-space: normal; }
+.save-mix-project span { min-width: 0; line-height: 1.25; }
 .save-mix-project { min-height: 38px; gap: 8px; padding: 0 12px; font-size: 10px; }
 .save-mix-project svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .transport { display: flex; gap: 8px; }
@@ -51,8 +54,8 @@
 .track-title p { margin-top: 3px; color: var(--muted); font-size: 11px; }
 .track-actions { display: flex; align-items: center; justify-self: end; gap: 9px; margin: 0; padding: 5px 7px; background: #121419; border: 1px solid #2b3039; border-radius: 11px; }
 .track-primary-actions, .track-quick-controls { display: flex; align-items: center; gap: 5px; }
-.track-primary-actions .track-solo { min-width: 48px; min-height: 32px; padding: 0 10px; font-size: 10px; }
-.track-actions button.track-reset.audio-button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; }
+.track-primary-actions .track-solo { min-width: 48px; height: 34px; min-height: 34px; padding: 0 10px; font-size: 10px; }
+.track-actions button.track-reset.audio-button { width: 34px; min-width: 34px; min-height: 34px; height: 34px; padding: 0; }
 .track-reset svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .track .track-actions button.track-solo[aria-pressed="true"] { color: #171b0f; background: var(--lime); border-color: var(--lime); box-shadow: 0 0 14px #d7ff5459; }
 .track-meter { display: flex; max-width: 320px; align-items: center; gap: 5px; margin-top: 6px; color: var(--muted); font: 9px Consolas, 'Courier New', monospace; }
@@ -63,7 +66,7 @@
 .track-meter output { min-width: 34px; color: var(--text); text-align: right; }
 
 /* The Fx button remains independent from the track's audio controls. */
-.fx-button { width: 42px; min-width: 42px; height: 32px; padding: 0; color: #d8ccff; font: 700 12px Consolas, 'Courier New', monospace; letter-spacing: -0.5px; background: #251f36; border-color: #514576; border-radius: 10px; }
+.track-actions button.audio-button[data-button-size="fx"] { width: 42px; min-width: 42px; height: 34px; min-height: 34px; padding: 0; color: #d8ccff; font: 700 12px Consolas, 'Courier New', monospace; letter-spacing: -0.5px; background: #251f36; border-color: #514576; border-radius: 10px; }
 .fx-button:hover:not(:disabled) { color: #f4f0ff; background: #34284b; border-color: var(--purple); }
 
 /* Waveform and automation share one visual area without expensive redraws. */
@@ -80,7 +83,7 @@
 .automation-primary-row .automation-lanes { flex: 1 1 auto; }
 .automation-primary-row .remove-point { margin-left: 1px; }
 .timeline-zoom-controls { display: flex; flex: 0 0 auto; gap: 4px; }
-.automation-tools .timeline-zoom-controls button.audio-button.timeline-zoom-button { width: 26px; height: 25px; min-height: 25px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; }
+.automation-tools .timeline-zoom-controls button.audio-button.timeline-zoom-button { width: 26px; height: 26px; min-height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 50%; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; }
 .timeline-zoom-button:hover:not(:disabled) { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-zoom-button:disabled { opacity: .38; cursor: default; }
 .timeline-selection-actions { display: flex; min-width: 0; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -100,7 +103,7 @@
 .automation-tools button.audio-button.automation-lane.active { color: #171b0f; background: var(--lime); border-color: var(--lime); }
 .track-quick-controls { display: flex; align-items: center; gap: 5px; padding-left: 9px; border-left: 1px solid #343943; }
 .pan-curves-trigger[hidden] { display: none; }
-.automation-tools .remove-point { width: 26px; min-height: 26px; flex: 0 0 auto; padding: 0; color: #ffae9b; }
+.automation-tools button.audio-button.remove-point { display: grid; width: 26px; height: 26px; min-height: 26px; flex: 0 0 26px; place-items: center; padding: 0; color: #ffae9b; border-radius: 50%; }
 .timeline-selection-time-controls { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; }
 .timeline-selection-time-controls[hidden] { display: none; }
 .timeline-selection-time-controls label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
@@ -127,7 +130,7 @@
 
 /* Pan and volume now live on the shared automation curves; retain hidden values for project compatibility. */
 .track-state-inputs[hidden] { display: none; }
-.track-actions .mute { display: grid; width: 32px; min-width: 32px; height: 32px; min-height: 32px; place-items: center; padding: 0; background: #20232a; border-radius: 8px; }
+.track-actions .mute { display: grid; width: 34px; min-width: 34px; height: 34px; min-height: 34px; place-items: center; padding: 0; background: #20232a; border-radius: 8px; }
 .mute[aria-pressed=true] { color: #180b06; background: var(--orange); border-color: var(--orange); }
 .mixer-bottom-bar .export { margin: 0; }
 
