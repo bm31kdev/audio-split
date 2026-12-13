@@ -45,7 +45,7 @@ export function setTrackTargets(hasBass, hasOther) { saturationTarget = hasBass 
 export function getSaturationTarget() { return saturationTarget; }
 export function getWidthTarget() { return widthTarget; }
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
-let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null;
+let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null, timelineFadeDragState = null;
 const timelineSelections = new Map();
 const timelineBaseBuffers = new Map();
 const timelineSilenceRanges = new Map();
@@ -384,6 +384,7 @@ export function setTimelineSelection(name, startSeconds, endSeconds) {
   if (selection) timelineSelections.set(name, selection);
   else timelineSelections.delete(name);
   updateRegionSelection(name);
+  renderTimelineFadeHandles(name);
   return true;
 }
 
@@ -452,7 +453,200 @@ export function restoreTimelineFades(payload = {}) {
     const normalized = normalizeTimelineFades(fades, buffer.duration, buffer.numberOfChannels);
     if (normalized.length) timelineFades.set(name, normalized);
   }
+  Object.keys(tracks).forEach(name => renderTimelineFadeHandles(name));
 }
+
+function timelineFadeForSegment(name, segment) {
+  const buffer = tracks[name];
+  if (!buffer) return [];
+  const tolerance = 1 / buffer.sampleRate;
+  return (timelineFades.get(name) || []).filter(fade =>
+    Math.abs(fade.startSeconds - segment.startSeconds) <= tolerance
+    && Math.abs(fade.endSeconds - segment.endSeconds) <= tolerance);
+}
+
+/** Set one fade-in duration on every channel of a timeline region. */
+export function setTimelineFadeIn(name, startSeconds, endSeconds, requestedSeconds) {
+  const source = timelineBaseBuffers.get(name) || tracks[name];
+  if (!source || ![startSeconds, endSeconds, requestedSeconds].every(Number.isFinite)
+      || startSeconds < 0 || endSeconds <= startSeconds || endSeconds > source.duration
+      || requestedSeconds < 0) return false;
+  const regionDuration = endSeconds - startSeconds;
+  const tolerance = 1 / source.sampleRate;
+  const existing = timelineFades.get(name) || [];
+  const regionFades = existing.filter(fade =>
+    Math.abs(fade.startSeconds - startSeconds) <= tolerance
+    && Math.abs(fade.endSeconds - endSeconds) <= tolerance);
+  const fadeOutByChannel = new Map(regionFades.map(fade => [fade.channel, fade.fadeOutSeconds]));
+  const maxFadeIn = Math.min(...Array.from({ length: source.numberOfChannels }, (_, channel) =>
+    regionDuration - (fadeOutByChannel.get(channel) || 0)));
+  const fadeInSeconds = Math.max(0, Math.min(requestedSeconds, maxFadeIn));
+  const unchanged = regionFades.length === source.numberOfChannels
+    && regionFades.every(fade => Math.abs(fade.fadeInSeconds - fadeInSeconds) < tolerance);
+  if (unchanged || (!regionFades.length && fadeInSeconds < tolerance)) return false;
+
+  const regionId = regionFades[0]?.regionId
+    || `region-${Math.round(startSeconds * source.sampleRate)}-${Math.round(endSeconds * source.sampleRate)}`;
+  const updated = existing.filter(fade => !regionFades.includes(fade));
+  for (let channel = 0; channel < source.numberOfChannels; channel += 1) {
+    const fadeOutSeconds = fadeOutByChannel.get(channel) || 0;
+    if (fadeInSeconds < tolerance && fadeOutSeconds < tolerance) continue;
+    updated.push({ regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds });
+  }
+  const normalized = normalizeTimelineFades(updated, source.duration, source.numberOfChannels);
+  if (normalized.length) timelineFades.set(name, normalized);
+  else timelineFades.delete(name);
+  renderTimelineFadeHandles(name);
+  return true;
+}
+
+function bindTimelineFadeHandles(stage, name) {
+  if (stage.dataset.fadeHandlesBound === 'true') return;
+  stage.dataset.fadeHandlesBound = 'true';
+  stage.addEventListener('pointerdown', event => {
+    const handle = event.target instanceof Element ? event.target.closest('[data-fade-in-handle]') : null;
+    if (!handle || event.button !== 0 || timelineFadeDragState) return;
+    event.preventDefault();
+    event.stopPropagation();
+    timelineFadeDragState = {
+      stage, name, pointerId: event.pointerId,
+      startSeconds: Number(handle.dataset.fadeStart),
+      endSeconds: Number(handle.dataset.fadeEnd),
+      initialSeconds: Number(handle.dataset.fadeValue),
+      currentSeconds: Number(handle.dataset.fadeValue),
+      changed: false,
+    };
+    try { stage.setPointerCapture(event.pointerId); } catch {}
+  });
+  stage.addEventListener('pointermove', event => {
+    const drag = timelineFadeDragState;
+    if (!drag || drag.stage !== stage || drag.pointerId !== event.pointerId) return;
+    const rect = stage.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
+    const requested = Math.max(0, ratio * tracks[name].duration - drag.startSeconds);
+    if (!setTimelineFadeIn(name, drag.startSeconds, drag.endSeconds, requested)) return;
+    drag.currentSeconds = Math.max(0, ...timelineFadeForSegment(name, drag).map(fade => fade.fadeInSeconds));
+    drag.changed = true;
+  });
+  const finishDrag = (event, cancelled = false) => {
+    const drag = timelineFadeDragState;
+    if (!drag || drag.stage !== stage || drag.pointerId !== event.pointerId) return;
+    timelineFadeDragState = null;
+    try { stage.releasePointerCapture(event.pointerId); } catch {}
+    if (cancelled) {
+      setTimelineFadeIn(name, drag.startSeconds, drag.endSeconds, drag.initialSeconds);
+      return;
+    }
+    if (drag.changed) {
+      markProjectDirty();
+      status(t('timeline.fadeInChanged', {
+        track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+        duration: formatTimelineTick(drag.currentSeconds, 0.01),
+      }));
+    }
+  };
+  stage.addEventListener('pointerup', event => finishDrag(event));
+  stage.addEventListener('pointercancel', event => finishDrag(event, true));
+  stage.addEventListener('lostpointercapture', event => finishDrag(event, true));
+  stage.addEventListener('keydown', event => {
+    const handle = event.target instanceof Element ? event.target.closest('[data-fade-in-handle]') : null;
+    if (!handle) return;
+    const startSeconds = Number(handle.dataset.fadeStart);
+    const endSeconds = Number(handle.dataset.fadeEnd);
+    const currentSeconds = Number(handle.dataset.fadeValue);
+    const step = event.shiftKey ? 1 : 0.1;
+    let nextSeconds;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') nextSeconds = currentSeconds - step;
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') nextSeconds = currentSeconds + step;
+    else if (event.key === 'Home') nextSeconds = 0;
+    else if (event.key === 'End') nextSeconds = endSeconds - startSeconds;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!setTimelineFadeIn(name, startSeconds, endSeconds, nextSeconds)) return;
+    markProjectDirty();
+    const key = handle.dataset.fadeInKey;
+    renderTimelineFadeHandles(name, key);
+    status(t('timeline.fadeInChanged', {
+      track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+      duration: formatTimelineTick(Math.max(0, nextSeconds), 0.01),
+    }));
+  });
+}
+
+export function renderTimelineFadeHandles(name, focusKey = null) {
+  const stage = document.querySelector(`[data-waveform="${name}"]`)?.closest('.waveform-stage');
+  const buffer = tracks[name];
+  if (!stage || !buffer || buffer.duration <= 0) return;
+  bindTimelineFadeHandles(stage, name);
+  let layer = stage.querySelector('[data-fade-in-handles]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'timeline-fade-handles';
+    layer.dataset.fadeInHandles = name;
+    layer.setAttribute('role', 'group');
+    stage.append(layer);
+  }
+  layer.setAttribute('aria-label', t('timeline.fadeInGroup', { track: t(stemInfo[name]?.titleKey || 'stem.accompaniment') }));
+  layer.replaceChildren();
+  for (const segment of getTimelineSegments(name)) {
+    const regionDuration = segment.endSeconds - segment.startSeconds;
+    if (regionDuration <= 0) continue;
+    const records = timelineFadeForSegment(name, segment);
+    const fadeInSeconds = Math.max(0, ...records.map(fade => fade.fadeInSeconds));
+    const startRatio = segment.startSeconds / buffer.duration;
+    const widthRatio = regionDuration / buffer.duration;
+    const fadeRatio = Math.max(0, Math.min(1, fadeInSeconds / regionDuration));
+    const key = `${Math.round(segment.startSeconds * buffer.sampleRate)}-${Math.round(segment.endSeconds * buffer.sampleRate)}`;
+    const startLabel = formatTimelineTick(segment.startSeconds, 0.01);
+    const endLabel = formatTimelineTick(segment.endSeconds, 0.01);
+    const label = t('timeline.fadeInHandleLabel', {
+      track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'), start: startLabel, end: endLabel,
+    });
+    const control = document.createElement('div');
+    control.className = 'timeline-fade-in-control';
+    control.style.left = `${startRatio * 100}%`;
+    control.style.width = `${widthRatio * 100}%`;
+    const ramp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    ramp.classList.add('timeline-fade-in-ramp');
+    ramp.setAttribute('viewBox', '0 0 100 100');
+    ramp.setAttribute('preserveAspectRatio', 'none');
+    ramp.setAttribute('aria-hidden', 'true');
+    if (fadeInSeconds > 0) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '0');
+      line.setAttribute('y1', '94');
+      line.setAttribute('x2', String(fadeRatio * 100));
+      line.setAttribute('y2', '24');
+      ramp.append(line);
+    }
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'timeline-fade-in-handle';
+    handle.dataset.fadeInHandle = name;
+    handle.dataset.fadeInKey = key;
+    handle.dataset.fadeStart = String(segment.startSeconds);
+    handle.dataset.fadeEnd = String(segment.endSeconds);
+    handle.dataset.fadeValue = String(fadeInSeconds);
+    handle.style.left = `${fadeRatio * 100}%`;
+    handle.style.top = `${72 - fadeRatio * 42}%`;
+    if (segment.startSeconds === 0 && fadeInSeconds === 0) handle.style.transform = 'translate(0, -50%)';
+    handle.setAttribute('role', 'slider');
+    handle.setAttribute('tabindex', '0');
+    handle.setAttribute('aria-label', label);
+    handle.setAttribute('aria-valuemin', '0');
+    handle.setAttribute('aria-valuemax', String(regionDuration));
+    handle.setAttribute('aria-valuenow', String(fadeInSeconds));
+    handle.setAttribute('aria-valuetext', t('timeline.fadeInValue', { duration: formatTimelineTick(fadeInSeconds, 0.01) }));
+    handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Home End');
+    handle.title = label;
+    control.append(ramp, handle);
+    layer.append(control);
+  }
+  if (focusKey) layer.querySelector(`[data-fade-in-key="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+onLanguageChange(() => Object.keys(tracks).forEach(name => renderTimelineFadeHandles(name)));
 
 export function silenceTimelineSelection(name) {
   const source = timelineBaseBuffers.get(name);
@@ -682,6 +876,7 @@ export function renderTimelineCutMarkers(name) {
     });
     layer.append(control);
   }
+  renderTimelineFadeHandles(name);
 }
 
 export function updateRegionSelection(name) {
@@ -1535,7 +1730,7 @@ export function bindPlayheadSeeking() {
     // grab the playhead without having to hit a one-pixel stroke precisely.
     waveContent.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging) return;
-      if (event.target instanceof Element && event.target.closest('[data-cut-marker]')) return;
+      if (event.target instanceof Element && event.target.closest('[data-cut-marker], [data-fade-in-handle]')) return;
       const rect = playhead.getBoundingClientRect();
       const grabPadding = 9;
       if (event.clientX < rect.left - grabPadding || event.clientX > rect.right + grabPadding

@@ -129,6 +129,13 @@
 .playhead.is-ready { opacity: .74; }
 .playhead.is-playing { opacity: 1; }
 .playhead:focus-visible { filter: drop-shadow(0 0 5px var(--lime)); }
+.timeline-fade-handles { position: absolute; z-index: 10; inset: 0; pointer-events: none; }
+.timeline-fade-in-control { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.timeline-fade-in-ramp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.timeline-fade-in-ramp line { stroke: var(--lime); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px #d7ff5470); }
+.timeline-fade-in-handle { position: absolute; z-index: 1; display: grid; width: 18px; height: 18px; min-height: 18px; place-items: center; padding: 0; transform: translate(-50%, -50%); color: #171b0f; background: var(--lime); border: 2px solid #f2ffc2; border-radius: 50%; box-shadow: 0 1px 7px #000b, 0 0 8px #d7ff5480; cursor: ew-resize; touch-action: none; pointer-events: auto; }
+.timeline-fade-in-handle::after { width: 4px; height: 4px; background: #171b0f; border-radius: 50%; content: ''; }
+.timeline-fade-in-handle:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 /* Pan and volume now live on the shared automation curves; retain hidden values for project compatibility. */
 .track-state-inputs[hidden] { display: none; }
