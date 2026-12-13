@@ -180,7 +180,8 @@ def validate_project_state(payload: dict) -> None:
     automation = payload.get("automation", {})
     smoothing = payload.get("smoothing", {})
     silence_ranges = payload.get("timelineSilenceRanges", {})
-    if not all(isinstance(value, dict) for value in (settings, effects, automation, smoothing, silence_ranges)):
+    timeline_fades = payload.get("timelineFades", {})
+    if not all(isinstance(value, dict) for value in (settings, effects, automation, smoothing, silence_ranges, timeline_fades)):
         raise HTTPException(400, "Project settings, effects, automation, and smoothing must be JSON objects.")
 
     for track, ranges in silence_ranges.items():
@@ -197,6 +198,32 @@ def validate_project_state(payload: dict) -> None:
                     or start < previous_end or start < 0 or end <= start):
                 raise HTTPException(400, "Project contains invalid timeline edit bounds.")
             previous_end = end
+
+    for track, fades in timeline_fades.items():
+        if track not in allowed_tracks or not isinstance(fades, list) or len(fades) > 10_000:
+            raise HTTPException(400, "Project contains invalid timeline fades.")
+        regions: dict[str, tuple[float, float]] = {}
+        channels: set[tuple[str, int]] = set()
+        for fade in fades:
+            expected = {"regionId", "startSeconds", "endSeconds", "channel", "fadeInSeconds", "fadeOutSeconds"}
+            if not isinstance(fade, dict) or set(fade) != expected:
+                raise HTTPException(400, "Project contains invalid timeline fade fields.")
+            region_id = fade.get("regionId")
+            channel = fade.get("channel")
+            if (not isinstance(region_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", region_id)
+                    or isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel < 8):
+                raise HTTPException(400, "Project contains an invalid timeline fade channel or region ID.")
+            numeric = [fade.get(key) for key in ("startSeconds", "endSeconds", "fadeInSeconds", "fadeOutSeconds")]
+            if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in numeric):
+                raise HTTPException(400, "Project contains invalid timeline fade times.")
+            start, end, fade_in, fade_out = numeric
+            if (start < 0 or end <= start or fade_in < 0 or fade_out < 0
+                    or fade_in + fade_out > end - start or fade_in + fade_out == 0):
+                raise HTTPException(400, "Project contains out-of-range timeline fades.")
+            previous_bounds = regions.setdefault(region_id, (start, end))
+            if previous_bounds != (start, end) or (region_id, channel) in channels:
+                raise HTTPException(400, "Project contains conflicting region/channel fades.")
+            channels.add((region_id, channel))
 
     if set(smoothing) - {"enabled", "intensity", "preserveClarity", "preserveTransients"}:
         raise HTTPException(400, "Project contains unknown smoothing settings.")
@@ -441,7 +468,7 @@ def validate_project_manifest(payload: dict, project_dir: Path, folder_id: str) 
     if isinstance(schema_version, bool) or schema_version != 1:
         raise HTTPException(500, "Local project metadata uses an unsupported schema version.")
     try:
-        validate_project_state({key: payload.get(key, {}) for key in ("settings", "effects", "automation", "smoothing", "timelineSilenceRanges")})
+        validate_project_state({key: payload.get(key, {}) for key in ("settings", "effects", "automation", "smoothing", "timelineSilenceRanges", "timelineFades")})
         validate_mix_transform(payload.get("transform", {}))
     except HTTPException as exc:
         raise HTTPException(500, "Local project mixer settings are invalid.") from exc

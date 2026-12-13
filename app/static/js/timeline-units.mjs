@@ -55,6 +55,55 @@ export function applyTimelineSilenceRanges(samples, sampleRate, ranges) {
   return samples;
 }
 
+// Persist one edit per region and audio channel. Times are seconds relative to
+// the track, while durations are relative to the region's own edges.
+export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2) {
+  assertFinite(durationSeconds, 'durationSeconds');
+  if (durationSeconds <= 0 || !Array.isArray(fades) || fades.length > 10_000) {
+    throw new RangeError('A positive duration and a bounded fade list are required.');
+  }
+  if (!Number.isInteger(channelCount) || channelCount < 1 || channelCount > 8) {
+    throw new RangeError('channelCount must be between one and eight.');
+  }
+  const regionBounds = new Map();
+  const seenChannels = new Set();
+  const normalized = fades.map((fade) => {
+    if (!fade || typeof fade !== 'object'
+        || Object.keys(fade).sort().join(',') !== 'channel,endSeconds,fadeInSeconds,fadeOutSeconds,regionId,startSeconds') {
+      throw new TypeError('A fade must contain the defined region and channel fields.');
+    }
+    const { regionId } = fade;
+    if (typeof regionId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(regionId)) {
+      throw new TypeError('regionId must be a short stable identifier.');
+    }
+    const { startSeconds, endSeconds, fadeInSeconds, fadeOutSeconds, channel } = fade;
+    for (const [value, name] of [[startSeconds, 'startSeconds'], [endSeconds, 'endSeconds'],
+      [fadeInSeconds, 'fadeInSeconds'], [fadeOutSeconds, 'fadeOutSeconds']]) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`${name} must be finite.`);
+    }
+    if (!Number.isInteger(channel) || channel < 0 || channel >= channelCount
+        || startSeconds < 0 || endSeconds <= startSeconds || endSeconds > durationSeconds
+        || fadeInSeconds < 0 || fadeOutSeconds < 0
+        || fadeInSeconds + fadeOutSeconds > endSeconds - startSeconds
+        || fadeInSeconds + fadeOutSeconds === 0) {
+      throw new RangeError('Fade bounds, durations, or channel are outside the region.');
+    }
+    const previousBounds = regionBounds.get(regionId);
+    if (previousBounds && (previousBounds.startSeconds !== startSeconds || previousBounds.endSeconds !== endSeconds)) {
+      throw new RangeError('All channels of a region must use the same timeline bounds.');
+    }
+    regionBounds.set(regionId, { startSeconds, endSeconds });
+    const channelKey = `${regionId}:${channel}`;
+    if (seenChannels.has(channelKey)) throw new RangeError('A region can have only one fade record per channel.');
+    seenChannels.add(channelKey);
+    return { regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds };
+  });
+  return normalized.sort((left, right) => left.startSeconds - right.startSeconds
+    || left.endSeconds - right.endSeconds
+    || left.regionId.localeCompare(right.regionId)
+    || left.channel - right.channel);
+}
+
 export function timelineTickStep(durationSeconds, pixelWidth, minimumSpacing = 64) {
   assertFinite(durationSeconds, 'durationSeconds');
   assertFinite(pixelWidth, 'pixelWidth');

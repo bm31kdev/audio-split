@@ -49,6 +49,27 @@ test('silences only selected sample frames and preserves timeline length', async
   assert.deepEqual([...result], [1, 0, 0, 0.25, 1, -1]);
 });
 
+test('normalizes region fades as independent per-channel seconds-based records', async () => {
+  const { normalizeTimelineFades } = await import(unitsUrl.href);
+  const fades = normalizeTimelineFades([
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 1, fadeInSeconds: 0, fadeOutSeconds: 0.5 },
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.25, fadeOutSeconds: 0 },
+  ], 8, 2);
+  assert.deepEqual(fades, [
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.25, fadeOutSeconds: 0 },
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 1, fadeInSeconds: 0, fadeOutSeconds: 0.5 },
+  ]);
+});
+
+test('rejects invalid region bounds, channel duplicates, and overlapping fade lengths', async () => {
+  const { normalizeTimelineFades } = await import(unitsUrl.href);
+  const fade = { regionId: 'region-a', startSeconds: 1, endSeconds: 2, channel: 0, fadeInSeconds: 0.2, fadeOutSeconds: 0.2 };
+  assert.throws(() => normalizeTimelineFades([{ ...fade, fadeOutSeconds: 0.9 }], 8, 2), RangeError);
+  assert.throws(() => normalizeTimelineFades([{ ...fade, channel: 2 }], 8, 2), RangeError);
+  assert.throws(() => normalizeTimelineFades([fade, fade], 8, 2), RangeError);
+  assert.throws(() => normalizeTimelineFades([{ ...fade, regionId: 'bad id' }], 8, 2), TypeError);
+});
+
 test('chooses finer timeline tick intervals as the waveform gains pixel width', async () => {
   const { timelineTickStep } = await import(unitsUrl.href);
   const duration = 180, minimumSpacing = 64;

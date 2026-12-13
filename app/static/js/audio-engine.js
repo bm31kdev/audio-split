@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -49,6 +49,7 @@ let draggedPlayhead = null, playheadPointerId = null, automationDragState = null
 const timelineSelections = new Map();
 const timelineBaseBuffers = new Map();
 const timelineSilenceRanges = new Map();
+const timelineFades = new Map();
 const timelineCutMarkers = new Map();
 const timelineSplits = new Map();
 let nextTimelineCutMarkerId = 1;
@@ -437,6 +438,22 @@ export function restoreTimelineSilenceRanges(payload = {}) {
   Object.keys(tracks).forEach(name => renderTimelineEdits(name));
 }
 
+export function getTimelineFades() {
+  return Object.fromEntries([...timelineFades].map(([name, fades]) => [
+    name, fades.map(fade => ({ ...fade })),
+  ]));
+}
+
+export function restoreTimelineFades(payload = {}) {
+  timelineFades.clear();
+  for (const [name, buffer] of Object.entries(tracks)) {
+    const fades = payload?.[name];
+    if (!Array.isArray(fades)) continue;
+    const normalized = normalizeTimelineFades(fades, buffer.duration, buffer.numberOfChannels);
+    if (normalized.length) timelineFades.set(name, normalized);
+  }
+}
+
 export function silenceTimelineSelection(name) {
   const source = timelineBaseBuffers.get(name);
   const selection = timelineSelections.get(name);
@@ -489,6 +506,7 @@ export function clearTimelineCutMarkers() {
   timelineSplits.clear();
   timelineBaseBuffers.clear();
   timelineSilenceRanges.clear();
+  timelineFades.clear();
   document.querySelectorAll('[data-cut-markers]').forEach(layer => layer.remove());
 }
 
@@ -512,6 +530,14 @@ export function scaleTimelineCutMarkers(name, scale) {
   if (ranges) timelineSilenceRanges.set(name, ranges.map(range => ({
     startSeconds: range.startSeconds * scale,
     endSeconds: range.endSeconds * scale,
+  })));
+  const fades = timelineFades.get(name);
+  if (fades) timelineFades.set(name, fades.map(fade => ({
+    ...fade,
+    startSeconds: fade.startSeconds * scale,
+    endSeconds: fade.endSeconds * scale,
+    fadeInSeconds: fade.fadeInSeconds * scale,
+    fadeOutSeconds: fade.fadeOutSeconds * scale,
   })));
 }
 

@@ -41,6 +41,22 @@ def test_project_state_validates_persisted_non_ripple_timeline_edits():
         validate_project_state({"timelineSilenceRanges": {
             "vocals": [{"startSeconds": 2, "endSeconds": 1}],
         }})
+
+
+def test_project_state_validates_region_fades_per_audio_channel():
+    fade_region = [
+        {"regionId": "region-a", "startSeconds": 1, "endSeconds": 4, "channel": 0, "fadeInSeconds": 0.25, "fadeOutSeconds": 0},
+        {"regionId": "region-a", "startSeconds": 1, "endSeconds": 4, "channel": 1, "fadeInSeconds": 0, "fadeOutSeconds": 0.5},
+    ]
+    validate_project_state({"timelineFades": {"vocals": fade_region}})
+    with pytest.raises(HTTPException):
+        validate_project_state({"timelineFades": {"vocals": [
+            {**fade_region[0], "fadeOutSeconds": 3},
+        ]}})
+    with pytest.raises(HTTPException):
+        validate_project_state({"timelineFades": {"vocals": [
+            {**fade_region[0], "channel": 8},
+        ]}})
     with pytest.raises(HTTPException):
         validate_project_state({"timelineSilenceRanges": {
             "unexpected-track": [{"startSeconds": 0, "endSeconds": 1}],
@@ -60,6 +76,10 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
         "jobId": job["jobId"], "name": "Six stem song", "sourceName": "song.wav",
         "mode": "six_stems", "engine": "htdemucs_6s",
         "settings": {"guitar": {"volume": 80}, "piano": {"pan": -20}},
+        "timelineFades": {"vocals": [
+            {"regionId": "vocal-region-1", "startSeconds": 0, "endSeconds": 1, "channel": 0, "fadeInSeconds": 0.2, "fadeOutSeconds": 0},
+            {"regionId": "vocal-region-1", "startSeconds": 0, "endSeconds": 1, "channel": 1, "fadeInSeconds": 0, "fadeOutSeconds": 0.3},
+        ]},
         "timelineSilenceRanges": {"vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}]},
     })
     assert saved.status_code == 200, saved.text
@@ -71,6 +91,8 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
     assert project.json()["timelineSilenceRanges"] == {
         "vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}],
     }
+    assert project.json()["timelineFades"]["vocals"][0]["channel"] == 0
+    assert project.json()["timelineFades"]["vocals"][1]["fadeOutSeconds"] == 0.3
     refined = client.post("/api/separations/refine", json={"projectId": saved.json()["id"]})
     assert refined.status_code == 200, refined.text
     assert set(refined.json()["stems"]) == set(project.json()["stems"])
@@ -81,6 +103,7 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
     assert updated.status_code == 200, updated.text
     assert updated.json()["mode"] == "six_stems"
     assert set(updated.json()["stems"]) == set(project.json()["stems"])
+    assert updated.json()["timelineFades"] == project.json()["timelineFades"]
     transformed = client.post("/api/transforms", json={"projectId": saved.json()["id"], "tempoRatio": 1})
     assert transformed.status_code == 200, transformed.text
     assert set(transformed.json()["stems"]) == set(project.json()["stems"])
@@ -95,6 +118,7 @@ def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, 
         assert archived_manifest["timelineSilenceRanges"] == {
             "vocals": [{"startSeconds": 0.25, "endSeconds": 0.75}],
         }
+        assert archived_manifest["timelineFades"] == project.json()["timelineFades"]
 
 
 def test_folder_archive_contains_every_saved_project_and_audio(client, saved_project, upload_audio, wav_bytes):
