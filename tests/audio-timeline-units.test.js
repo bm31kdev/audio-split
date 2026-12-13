@@ -227,3 +227,12 @@ test('splits a timeline region into two non-empty adjacent segments', async () =
   assert.throws(() => splitTimelineRegion(1, 4, 4), RangeError);
   assert.throws(() => splitTimelineRegion(4, 1, 2), RangeError);
 });
+test('trims a timeline region by its edges without changing the source duration', async () => {
+  const { trimTimelineRegion } = await import(unitsUrl.href);
+
+  assert.deepEqual(trimTimelineRegion(1, 4, 0.5, 1), { startSeconds: 1.5, endSeconds: 3 });
+  assert.equal(Object.isFrozen(trimTimelineRegion(1, 4, 0.5, 1)), true);
+  assert.throws(() => trimTimelineRegion(1, 4, 0, 3), RangeError);
+  assert.throws(() => trimTimelineRegion(1, 4, 3, 0), RangeError);
+  assert.throws(() => trimTimelineRegion(4, 1, 0, 0), RangeError);
+});

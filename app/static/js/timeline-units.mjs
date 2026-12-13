@@ -199,3 +199,23 @@ export function splitTimelineRegion(startSeconds, endSeconds, splitSeconds) {
     createTimelineSelection(splitSeconds, endSeconds),
   ]);
 }
+
+export function trimTimelineRegion(startSeconds, endSeconds, leftTrimSeconds = 0, rightTrimSeconds = 0) {
+  assertFinite(startSeconds, 'startSeconds');
+  assertFinite(endSeconds, 'endSeconds');
+  assertFinite(leftTrimSeconds, 'leftTrimSeconds');
+  assertFinite(rightTrimSeconds, 'rightTrimSeconds');
+  if (startSeconds < 0 || endSeconds <= startSeconds) {
+    throw new RangeError('A timeline region must have a non-negative start and a later end.');
+  }
+  if (leftTrimSeconds < 0 || rightTrimSeconds < 0) {
+    throw new RangeError('Trim amounts must be non-negative.');
+  }
+  const trimmedStart = startSeconds + leftTrimSeconds;
+  const trimmedEnd = endSeconds - rightTrimSeconds;
+  if (trimmedEnd <= trimmedStart) {
+    throw new RangeError('Trimming must leave a non-empty timeline region.');
+  }
+  return createTimelineSelection(trimmedStart, trimmedEnd);
+}
+
