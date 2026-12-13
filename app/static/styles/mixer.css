@@ -63,12 +63,17 @@
 .wave-area::-webkit-scrollbar-track { background: #121419; }
 .wave-content { position: relative; width: 100%; min-width: 100%; }
 .wave-area .waveform { display: block; width: 100%; height: 116px; cursor: crosshair; touch-action: none; background: #1c2028; border-radius: 7px; }
-.automation-tools { position: sticky; z-index: 4; left: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 2px 0; color: var(--muted); font: 10px Consolas, 'Courier New', monospace; }
+.automation-tools { position: sticky; z-index: 4; left: 0; display: grid; gap: 5px; min-height: 0; padding: 7px 2px 2px; color: var(--muted); font: 10px Consolas, 'Courier New', monospace; }
+.automation-primary-row, .automation-selection-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.automation-primary-row { min-height: 28px; }
+.automation-selection-row { min-height: 27px; flex-wrap: wrap; justify-content: space-between; }
+.automation-primary-row .automation-lanes { flex: 1 1 auto; }
+.automation-primary-row .remove-point { margin-left: 1px; }
 .timeline-zoom-controls { display: flex; flex: 0 0 auto; gap: 4px; }
 .automation-tools .timeline-zoom-controls button.audio-button.timeline-zoom-button { width: 26px; height: 25px; min-height: 25px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; }
 .timeline-zoom-button:hover:not(:disabled) { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-zoom-button:disabled { opacity: .38; cursor: default; }
-.timeline-selection-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.timeline-selection-actions { display: flex; min-width: 0; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 4px; }
 .automation-tools .timeline-selection-actions button.audio-button { height: 25px; min-height: 25px; padding: 0 7px; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; line-height: 1; }
 .timeline-selection-actions button:hover { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-selection-actions button:disabled { opacity: .42; cursor: not-allowed; }
@@ -86,7 +91,7 @@
 .track-quick-controls { display: flex; width: 118px; align-items: center; justify-content: center; gap: 5px; }
 .pan-curves-trigger[hidden] { display: none; }
 .automation-tools .remove-point { width: 26px; min-height: 26px; flex: 0 0 auto; padding: 0; color: #ffae9b; }
-.timeline-selection-time-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.timeline-selection-time-controls { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; }
 .timeline-selection-time-controls[hidden] { display: none; }
 .timeline-selection-time-controls label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 .timeline-selection-time-controls input { width: 76px; min-height: 25px; padding: 2px 4px; color: var(--text); background: #181a21; border: 1px solid #343945; border-radius: 5px; font: 10px Consolas, 'Courier New', monospace; }
@@ -139,5 +144,7 @@
   .mute { width: 32px; }
   .wave-area { grid-column: 1 / -1; }
   .automation-tools { gap: 5px; }
+  .automation-selection-row { justify-content: flex-start; }
+  .timeline-selection-time-controls { margin-left: 0; }
   .automation-tools button.audio-button.automation-lane { padding: 0 6px; font-size: 8px; }
 }
