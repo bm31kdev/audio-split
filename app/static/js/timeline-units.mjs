@@ -200,10 +200,26 @@ export function splitTimelineRegion(startSeconds, endSeconds, splitSeconds) {
   ]);
 }
 
+export function rippleTimelineSelections(selections, deletedStartSeconds, deletedEndSeconds) {
+  assertFinite(deletedStartSeconds, 'deletedStartSeconds');
+  assertFinite(deletedEndSeconds, 'deletedEndSeconds');
+  if (deletedEndSeconds <= deletedStartSeconds) {
+    throw new RangeError('The deleted region must have a positive duration.');
+  }
+  const deletedDuration = deletedEndSeconds - deletedStartSeconds;
+  if (!Array.isArray(selections)) throw new TypeError('selections must be an array.');
+  return Object.freeze(selections.map(selection => {
+    assertFinite(selection.startSeconds, 'startSeconds');
+    assertFinite(selection.endSeconds, 'endSeconds');
+    if (selection.endSeconds <= deletedStartSeconds) return createTimelineSelection(selection.startSeconds, selection.endSeconds);
+    if (selection.startSeconds >= deletedEndSeconds) {
+      return createTimelineSelection(selection.startSeconds - deletedDuration, selection.endSeconds - deletedDuration);
+    }
+    return null;
+  }).filter(Boolean));
+}
 export function trimTimelineRegion(startSeconds, endSeconds, leftTrimSeconds = 0, rightTrimSeconds = 0) {
   assertFinite(startSeconds, 'startSeconds');
-  assertFinite(endSeconds, 'endSeconds');
-  assertFinite(leftTrimSeconds, 'leftTrimSeconds');
   assertFinite(rightTrimSeconds, 'rightTrimSeconds');
   if (startSeconds < 0 || endSeconds <= startSeconds) {
     throw new RangeError('A timeline region must have a non-negative start and a later end.');

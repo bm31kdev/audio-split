@@ -227,6 +227,18 @@ test('splits a timeline region into two non-empty adjacent segments', async () =
   assert.throws(() => splitTimelineRegion(1, 4, 4), RangeError);
   assert.throws(() => splitTimelineRegion(4, 1, 2), RangeError);
 });
+test('calculates ripple offsets for selections after a deleted region', async () => {
+  const { rippleTimelineSelections } = await import(unitsUrl.href);
+
+  assert.deepEqual(rippleTimelineSelections([
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 5, endSeconds: 6 },
+  ], 2, 4), [
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 3, endSeconds: 4 },
+  ]);
+  assert.throws(() => rippleTimelineSelections([], 2, 2), RangeError);
+});
 test('trims a timeline region by its edges without changing the source duration', async () => {
   const { trimTimelineRegion } = await import(unitsUrl.href);
 
