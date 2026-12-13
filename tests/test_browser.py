@@ -357,20 +357,8 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
     page.locator("#separateButton").click()
     page.locator("#acceptAnalysisButton").click(timeout=15_000)
     expect(page.locator('[data-waveform="vocals"]')).to_be_visible()
-    fade_handle = page.locator('[data-fade-in-handle="vocals"]').first
-    expect(fade_handle).to_be_visible()
-    expect(fade_handle).to_have_attribute("role", "slider")
-    fade_handle.press("ArrowRight")
-    fade_settings = page.evaluate("""async () => {
-      const engine = await import('/static/js/audio-engine.js');
-      return {
-        fades: engine.getTimelineFades().vocals,
-        channels: engine.tracks.vocals.numberOfChannels,
-      };
-    }""")
-    assert fade_settings["fades"]
-    assert all(fade["fadeInSeconds"] == pytest.approx(0.1) for fade in fade_settings["fades"])
-    assert {fade["channel"] for fade in fade_settings["fades"]} == set(range(fade_settings["channels"]))
+    fade_layer = page.locator('[data-fade-in-handles="vocals"]')
+    expect(fade_layer).to_be_hidden()
     playhead_bounds = page.evaluate("""() => {
       const playhead = document.querySelector('[data-playhead="vocals"]');
       const controls = document.querySelector('[data-track="vocals"] .automation-tools');
@@ -395,6 +383,20 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
       };
       engine.setTimelineSelection('vocals', 0.5, 1.5);
     }""")
+    fade_handle = page.locator('[data-fade-in-handle="vocals"]').first
+    expect(fade_handle).to_be_visible()
+    expect(fade_handle).to_have_attribute("role", "slider")
+    fade_handle.press("ArrowRight")
+    fade_settings = page.evaluate("""async () => {
+      const engine = await import('/static/js/audio-engine.js');
+      return {
+        fades: engine.getTimelineFades().vocals,
+        channels: engine.tracks.vocals.numberOfChannels,
+      };
+    }""")
+    assert fade_settings["fades"]
+    assert all(fade["fadeInSeconds"] == pytest.approx(0.1) for fade in fade_settings["fades"])
+    assert {fade["channel"] for fade in fade_settings["fades"]} == set(range(fade_settings["channels"]))
     delete_button = page.locator('[data-selection-silence="vocals"]')
     expect(delete_button).to_be_enabled()
     delete_button.click()

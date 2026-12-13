@@ -578,8 +578,17 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
   const stage = document.querySelector(`[data-waveform="${name}"]`)?.closest('.waveform-stage');
   const buffer = tracks[name];
   if (!stage || !buffer || buffer.duration <= 0) return;
+  const selection = timelineSelections.get(name);
+  const existingLayer = stage.querySelector('[data-fade-in-handles]');
+  if (!selection) {
+    if (existingLayer) {
+      existingLayer.replaceChildren();
+      existingLayer.hidden = true;
+    }
+    return;
+  }
   bindTimelineFadeHandles(stage, name);
-  let layer = stage.querySelector('[data-fade-in-handles]');
+  let layer = existingLayer;
   if (!layer) {
     layer = document.createElement('div');
     layer.className = 'timeline-fade-handles';
@@ -587,6 +596,7 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     layer.setAttribute('role', 'group');
     stage.append(layer);
   }
+  layer.hidden = false;
   layer.setAttribute('aria-label', t('timeline.fadeInGroup', { track: t(stemInfo[name]?.titleKey || 'stem.accompaniment') }));
   layer.replaceChildren();
   for (const segment of getTimelineSegments(name)) {
