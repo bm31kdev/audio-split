@@ -1,6 +1,6 @@
 import {
   $, tracks, automationByTrack, MAX_EXPORT_WORKING_BYTES, WAV_RIFF_MAX_BYTES, status,
-  settings, combinedPan, getAutomationPan, createTrackNodes, updateTrackEffects,
+  settings, combinedPan, getAutomationPan, createTrackNodes, updateTrackEffects, hasVocalPitchEffectActive,
   schedulePan, createMasterLimiter, effectTailSeconds, scheduleBinauralOrbit, stop,
 } from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
@@ -8,6 +8,7 @@ import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors
 import { scheduleOfflineDeEsser } from '../effects/de-esser.js';
 import { scheduleOfflineNoiseGate } from '../effects/noise-gate.js';
 import { scheduleOfflineVoiceDucking } from '../effects/voice-ducking.js';
+import { ensureVocalPitchWorklet } from '../effects/vocal-pitch-echo.js';
 
 function encodeWavInWorker(buffer, confirmPeak) {
   const worker = new Worker(new URL('../wav-encoder-worker.js', import.meta.url), { type: 'module' });
@@ -46,6 +47,7 @@ export function createMixExporter({ getInteractionModal }) {
       if (workingBytes > MAX_EXPORT_WORKING_BYTES) throw new StudioUiError('memory', t('status.exportMemoryLimit'));
       if (wavBytes - 44 + 36 > WAV_RIFF_MAX_BYTES) throw new StudioUiError('file', t('status.exportTooLarge'));
       const offline = new OfflineAudioContext(2, renderLength, rate);
+      if (hasVocalPitchEffectActive()) await ensureVocalPitchWorklet(offline);
       const master = createMasterLimiter(offline);
       const offlineNodes = new Map();
       for (const [name, buffer] of Object.entries(tracks)) {

@@ -15,6 +15,7 @@ import { createNoiseGate, scheduleOfflineNoiseGate, updateNoiseGate } from './ef
 import { createDeEsser, scheduleOfflineDeEsser, updateDeEsser } from './effects/de-esser.js';
 import { createLimiter, updateLimiter } from './effects/limiter.js';
 import { createExciter, updateExciter } from './effects/exciter.js';
+import { createVocalPitchEcho, ensureVocalPitchWorklet, updateVocalPitchEcho } from './effects/vocal-pitch-echo.js';
 import { effectCatalog, effectIsAvailable } from './effects/catalog.js';
 import { createVoiceDucker, createVoiceMeter, readVoiceLevel, scheduleOfflineVoiceDucking, updateVoiceDucking } from './effects/voice-ducking.js';
 import { getLanguage, onLanguageChange, t } from './i18n.js';
@@ -32,11 +33,16 @@ export { scheduleBinauralOrbit };
 export const $ = (sel) => document.querySelector(sel);
 export const tracks = {};
 export const automationByTrack = {};
-export const effectDefaults = { saturation: 0, bassBoost: 0, compressor: 0, eqLow: 0, eqMid: 0, eqHigh: 0, reverb: 0, delay: 0, highPass: 0, lowPass: 0, width: 100, ducking: 0, chorus: 0, flanger: 0, phaser: 0, tremolo: 0, bitcrusher: 0, gate: 0, deEsser: 0, limiter: 0, exciter: 0 };
+export const effectDefaults = { saturation: 0, bassBoost: 0, compressor: 0, eqLow: 0, eqMid: 0, eqHigh: 0, reverb: 0, delay: 0, vocalHighEcho: 0, vocalLowEcho: 0, highPass: 0, lowPass: 0, width: 100, ducking: 0, chorus: 0, flanger: 0, phaser: 0, tremolo: 0, bitcrusher: 0, gate: 0, deEsser: 0, limiter: 0, exciter: 0 };
 export const MAX_DECODED_STEM_BYTES = 1024 * 1024 * 1024;
 export const MAX_EXPORT_WORKING_BYTES = 2 * 1024 * 1024 * 1024;
 export const WAV_RIFF_MAX_BYTES = 0xffffffff;
 export const effectsByTrack = {};
+export function hasVocalPitchEffectActive() {
+  const values = effectsByTrack.vocals || {};
+  const active = automationByTrack.vocals?.activeEffects || [];
+  return ['vocalHighEcho', 'vocalLowEcho'].some(key => Number(values[key]) > 0 || active.includes(key));
+}
 // Keep polling state inside this ES module; app.js has its own request state.
 let activeSeparationRequestId = null;
 let separationPollTimer = null;
@@ -221,6 +227,7 @@ export function disposeTrackNodes(nodes) {
   nodes?.gain?.disconnect();
   nodes?.meterAnalyser?.disconnect();
   Object.values(nodes?.effects || {}).forEach(effect => effect?.oscillators?.forEach(oscillator => { try { oscillator.stop(); } catch {} }));
+  Object.values(nodes?.effects || {}).forEach(effect => effect?.dispose?.());
   Object.values(nodes?.effects || {}).forEach(effect => {
     effect?.detector?.disconnect();
     effect?.analyser?.disconnect();
@@ -260,6 +267,13 @@ export function createTrackNodes(context, source, name, cfg, destination) {
   const saturation = trackHasEffect('saturation', name) ? createBassSaturation(context, mainOutput, panner, cfg.effects.saturation) : null;
   const reverb = trackHasEffect('reverb', name) ? createReverb(context, mainOutput, panner, cfg.effects.reverb) : null;
   const delay = trackHasEffect('delay', name) ? createDelay(context, mainOutput, panner, cfg.effects.delay) : null;
+  const activeEffects = automationByTrack[name]?.activeEffects || [];
+  const vocalHighEcho = trackHasEffect('vocalHighEcho', name)
+    && (cfg.effects.vocalHighEcho > 0 || activeEffects.includes('vocalHighEcho'))
+    ? createVocalPitchEcho(context, mainOutput, panner, cfg.effects.vocalHighEcho, 7) : null;
+  const vocalLowEcho = trackHasEffect('vocalLowEcho', name)
+    && (cfg.effects.vocalLowEcho > 0 || activeEffects.includes('vocalLowEcho'))
+    ? createVocalPitchEcho(context, mainOutput, panner, cfg.effects.vocalLowEcho, -7) : null;
   const spatial = automationByTrack[name]?.spatial3d;
   const spatializer = spatial?.enabled ? createBinauralPanner(context, panner, spatial) : null;
   const spatialOutput = spatializer?.output || panner;
@@ -273,7 +287,7 @@ export function createTrackNodes(context, source, name, cfg, destination) {
   (ducking?.gain || spatialOutput).connect(meterAnalyser);
   meterAnalyser.connect(destination);
 
-  return { gain, panner, spatializer, dryOutput, meterAnalyser, meterSamples: new Float32Array(meterAnalyser.fftSize), effects: { eq, filters, smoothing, compressor, width, bassBoost, saturation, reverb, delay, ducking, ...modulationEffects } };
+  return { gain, panner, spatializer, dryOutput, meterAnalyser, meterSamples: new Float32Array(meterAnalyser.fftSize), effects: { eq, filters, smoothing, compressor, width, bassBoost, saturation, reverb, delay, vocalHighEcho, vocalLowEcho, ducking, ...modulationEffects } };
 }
 
 // A malformed saved effect must not silence every other track. Keep a small
@@ -332,6 +346,8 @@ export function updateTrackEffects(nodes, values, context, voiceLevel = 0) {
   if (nodes.effects.saturation) updateBassSaturation(nodes.effects.saturation, values.saturation, context, true);
   if (nodes.effects.reverb) updateReverb(nodes.effects.reverb, values.reverb, context, true);
   if (nodes.effects.delay) updateDelay(nodes.effects.delay, values.delay, context, true);
+  if (nodes.effects.vocalHighEcho) updateVocalPitchEcho(nodes.effects.vocalHighEcho, values.vocalHighEcho, context, true);
+  if (nodes.effects.vocalLowEcho) updateVocalPitchEcho(nodes.effects.vocalLowEcho, values.vocalLowEcho, context, true);
   if (nodes.effects.ducking) updateVoiceDucking(nodes.effects.ducking, voiceLevel, values.ducking, context, true);
   if (nodes.effects.chorus) updateChorus(nodes.effects.chorus, values.chorus, context, true);
   if (nodes.effects.flanger) updateFlanger(nodes.effects.flanger, values.flanger, context, true);
@@ -1160,6 +1176,7 @@ export function setTransportState(state = 'stopped') {
 const automationRanges = {
   pan: [-100, 100], volume: [0, 200], saturation: [0, 200], bassBoost: [0, 200], compressor: [0, 200],
   eqLow: [-12, 12], eqMid: [-12, 12], eqHigh: [-12, 12], reverb: [0, 200], delay: [0, 200],
+  vocalHighEcho: [0, 100], vocalLowEcho: [0, 100],
   highPass: [0, 200], lowPass: [0, 200], width: [0, 200], ducking: [0, 200], chorus: [0, 200],
   flanger: [0, 200], phaser: [0, 200], tremolo: [0, 200], bitcrusher: [0, 200], gate: [0, 200],
   deEsser: [0, 200], limiter: [0, 200], exciter: [0, 200],
@@ -1181,6 +1198,7 @@ const effectAutomationLanes = {
   eq: ['eqLow', 'eqMid', 'eqHigh'], filters: ['highPass', 'lowPass'],
   compressor: ['compressor'], reverb: ['reverb'], delay: ['delay'], width: ['width'], ducking: ['ducking'],
   saturation: ['saturation'], bassBoost: ['bassBoost'], chorus: ['chorus'], flanger: ['flanger'], phaser: ['phaser'],
+  vocalHighEcho: ['vocalHighEcho'], vocalLowEcho: ['vocalLowEcho'],
   tremolo: ['tremolo'], bitcrusher: ['bitcrusher'], gate: ['gate'], deEsser: ['deEsser'], limiter: ['limiter'], exciter: ['exciter'],
 };
 const automationLaneEffect = Object.fromEntries(Object.entries(effectAutomationLanes).flatMap(([effect, lanes]) => lanes.map(lane => [lane, effect])));
@@ -1210,7 +1228,7 @@ export function activateTrackEffect(name, key) {
   state.activeEffects ||= [];
   if (!state.activeEffects.includes(key)) state.activeEffects.push(key);
   const values = effectsByTrack[name] ||= { ...effectDefaults };
-  const defaults = { saturation: 16, bassBoost: 24, compressor: 20, eqLow: 2, eqMid: 0, eqHigh: 0, highPass: 2, lowPass: 0, reverb: 18, delay: 18, width: 130, ducking: 20, chorus: 18, flanger: 18, phaser: 18, tremolo: 18, bitcrusher: 18, gate: 18, deEsser: 18, limiter: 18, exciter: 18 };
+  const defaults = { saturation: 16, bassBoost: 24, compressor: 20, eqLow: 2, eqMid: 0, eqHigh: 0, highPass: 2, lowPass: 0, reverb: 18, delay: 18, vocalHighEcho: 40, vocalLowEcho: 40, width: 130, ducking: 20, chorus: 18, flanger: 18, phaser: 18, tremolo: 18, bitcrusher: 18, gate: 18, deEsser: 18, limiter: 18, exciter: 18 };
   for (const lane of effectAutomationLanes[key] || []) {
     if (!values[lane] && lane !== 'width') values[lane] = defaults[lane] ?? 18;
     const points = automationPointsFor(name, lane);
@@ -1615,7 +1633,7 @@ export function bindAutomation() {
     canvas.addEventListener('lostpointercapture', event => finishRegionSelectionDrag(event, canvas, false));
     canvas.addEventListener('dragover', event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; canvas.classList.add('is-drop-target'); });
     canvas.addEventListener('dragleave', () => canvas.classList.remove('is-drop-target'));
-    canvas.addEventListener('drop', event => {
+    canvas.addEventListener('drop', async event => {
       event.preventDefault(); canvas.classList.remove('is-drop-target');
       let curvePreset;
       try { curvePreset = JSON.parse(event.dataTransfer.getData('application/x-audiosplit-automation-curve')); } catch {}
@@ -1642,6 +1660,21 @@ export function bindAutomation() {
       if (!payload?.effect || payload.track !== canvas.dataset.waveform || !activateTrackEffect(canvas.dataset.waveform, payload.effect)) {
         status(getLanguage() === 'en' ? 'That effect is not available on this track.' : 'Cet effet n’est pas disponible sur cette piste.', true);
         return;
+      }
+      if (['vocalHighEcho', 'vocalLowEcho'].includes(payload.effect)) {
+        try {
+          const context = ensureAudioContext();
+          await ensureVocalPitchWorklet(context);
+          if (playing) await rebuildPlaybackGraph();
+        } catch (error) {
+          console.error('Could not initialize the vocal pitch effect.', error);
+          status(getLanguage() === 'en'
+            ? 'The vocal pitch effect could not be initialized in this browser.'
+            : 'Impossible d’initialiser cet effet vocal dans ce navigateur.', true);
+          return;
+        }
+      } else if (playing) {
+        await rebuildPlaybackGraph();
       }
       status(getLanguage() === 'en' ? 'Effect added to the track curve.' : 'Effet ajouté à la courbe de la piste.');
     });
@@ -1854,6 +1887,8 @@ export function effectTailSeconds() {
     if (automationByTrack[name]?.spatial3d?.waypoints?.length) tail = Math.max(tail, 0.1);
     if (values.reverb > 0 && trackHasEffect('reverb', name)) tail = Math.max(tail, 1.7);
     if (values.delay > 0 && trackHasEffect('delay', name)) tail = Math.max(tail, 4.5);
+    if ((values.vocalHighEcho > 0 && trackHasEffect('vocalHighEcho', name))
+      || (values.vocalLowEcho > 0 && trackHasEffect('vocalLowEcho', name))) tail = Math.max(tail, 0.45);
   }
   return tail;
 }
@@ -1947,6 +1982,7 @@ export async function rebuildPlaybackGraph() {
   const preservePause = paused;
   stop();
   playheadOffset = offset;
+  if (hasVocalPitchEffectActive()) await ensureVocalPitchWorklet(audioCtx);
   if (!preservePause) return playMix();
 
   // Recreate paused sources while the audio context stays suspended.
@@ -1987,6 +2023,7 @@ export async function playMix() {
   playheadOffset = startOffset;
   try {
     ensureAudioContext();
+    if (hasVocalPitchEffectActive()) await ensureVocalPitchWorklet(audioCtx);
     // A context created after a long Demucs task is commonly suspended by Chrome.
     await audioCtx.resume();
     if (audioCtx.state !== 'running') throw new Error('The audio context did not resume.');

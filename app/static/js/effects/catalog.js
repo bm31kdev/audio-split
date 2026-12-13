@@ -5,6 +5,8 @@ export const effectCatalog = [
   { key: 'compressor', title: 'fx.compressor.title', description: 'fx.compressor.description', targets: ['vocals', 'bass'] },
   { key: 'reverb', title: 'fx.reverb.title', description: 'fx.reverb.description', targets: ['vocals'] },
   { key: 'delay', title: 'fx.delay.title', description: 'fx.delay.description', targets: ['vocals'] },
+  { key: 'vocalHighEcho', title: 'fx.vocalHighEcho.title', description: 'fx.vocalHighEcho.description', targets: ['vocals'] },
+  { key: 'vocalLowEcho', title: 'fx.vocalLowEcho.title', description: 'fx.vocalLowEcho.description', targets: ['vocals'] },
   { key: 'width', title: 'fx.width.title', description: 'fx.width.description', targets: 'width' },
   { key: 'ducking', title: 'fx.duck.title', description: 'fx.duck.description', targets: ['accompaniment', 'drums', 'bass', 'other'] },
   { key: 'saturation', title: 'fx.bass.title', description: 'fx.bass.description', targets: 'saturation' },

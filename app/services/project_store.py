@@ -258,8 +258,8 @@ def validate_project_state(payload: dict) -> None:
         if "solo" in values and not isinstance(values["solo"], bool):
             raise HTTPException(400, "Invalid solo value in project settings.")
 
-    effect_keys = {"saturation", "bassBoost", "compressor", "eqLow", "eqMid", "eqHigh", "reverb", "delay", "highPass", "lowPass", "width", "ducking", "chorus", "flanger", "phaser", "tremolo", "bitcrusher", "gate", "deEsser", "limiter", "exciter"}
-    automation_effects = {"eq", "filters", "compressor", "reverb", "delay", "width", "ducking", "saturation", "bassBoost", "chorus", "flanger", "phaser", "tremolo", "bitcrusher", "gate", "deEsser", "limiter", "exciter"}
+    effect_keys = {"saturation", "bassBoost", "compressor", "eqLow", "eqMid", "eqHigh", "reverb", "delay", "vocalHighEcho", "vocalLowEcho", "highPass", "lowPass", "width", "ducking", "chorus", "flanger", "phaser", "tremolo", "bitcrusher", "gate", "deEsser", "limiter", "exciter"}
+    automation_effects = {"eq", "filters", "compressor", "reverb", "delay", "vocalHighEcho", "vocalLowEcho", "width", "ducking", "saturation", "bassBoost", "chorus", "flanger", "phaser", "tremolo", "bitcrusher", "gate", "deEsser", "limiter", "exciter"}
     for track, values in effects.items():
         if track not in allowed_tracks or not isinstance(values, dict):
             raise HTTPException(400, "Project contains invalid track effects.")

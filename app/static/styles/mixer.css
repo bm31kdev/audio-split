@@ -112,7 +112,7 @@
 .timeline-selection-time-controls input { width: 76px; min-height: 25px; padding: 2px 4px; color: var(--text); background: #181a21; border: 1px solid #343945; border-radius: 5px; font: 10px Consolas, 'Courier New', monospace; }
 .timeline-selection-time-controls output { color: var(--lime); font: 10px Consolas, 'Courier New', monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wave-area .waveform.is-drop-target { outline: 2px dashed var(--lime); outline-offset: -4px; filter: brightness(1.2); }
-.region-selection { position: absolute; z-index: 7; top: 0; height: 116px; pointer-events: none; background: linear-gradient(180deg, rgb(215 255 84 / 9%), rgb(215 255 84 / 2%) 20%, rgb(215 255 84 / 2%) 80%, rgb(215 255 84 / 8%)); border-top: 1px solid rgb(215 255 84 / 72%); border-bottom: 1px solid rgb(215 255 84 / 72%); box-shadow: inset 0 0 0 1px rgb(215 255 84 / 4%); }
+.region-selection { position: absolute; z-index: 7; top: 0; box-sizing: border-box; height: 116px; pointer-events: none; background: linear-gradient(180deg, rgb(215 255 84 / 19%), rgb(215 255 84 / 12%) 18%, rgb(215 255 84 / 12%) 82%, rgb(215 255 84 / 17%)); border: 1px solid rgb(215 255 84 / 84%); border-radius: 9px; box-shadow: inset 0 0 0 1px rgb(215 255 84 / 9%), 0 0 12px rgb(215 255 84 / 9%); }
 .region-selection[hidden] { display: none; }
 .region-selection-bound { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--lime); box-shadow: 0 0 8px rgb(215 255 84 / 75%); }
 .region-selection-left { left: 0; }
@@ -120,9 +120,9 @@
 .region-selection-handle { position: absolute; z-index: 1; top: 0; bottom: 0; width: 16px; pointer-events: auto; cursor: ew-resize; touch-action: none; outline: none; }
 .region-selection-handle-left { left: -7px; }
 .region-selection-handle-right { right: -7px; }
-.region-selection-handle::after { position: absolute; top: 50%; left: 50%; width: 8px; height: 24px; border: 1px solid #d7ff54; border-radius: 4px; background: #232a18; box-shadow: 0 0 8px rgb(215 255 84 / 55%); content: ''; transform: translate(-50%, -50%); }
+.region-selection-handle::after { position: absolute; top: 50%; left: 50%; width: 6px; height: 20px; border: 1px solid #e8ff9b; border-radius: 999px; background: #b6e83d; box-shadow: 0 0 7px rgb(215 255 84 / 48%); content: ''; transform: translate(-50%, -50%); }
 .region-selection-handle:focus-visible::after { outline: 2px solid #fff; outline-offset: 2px; }
-.region-selection-label { position: absolute; top: 6px; left: 50%; max-width: calc(100% - 12px); overflow: hidden; padding: 3px 6px; color: #171b0f; background: var(--lime); border-radius: 5px; font: 700 9px Consolas, 'Courier New', monospace; white-space: nowrap; transform: translateX(-50%); }
+.region-selection-label { position: absolute; top: 7px; left: 50%; max-width: calc(100% - 20px); overflow: hidden; padding: 4px 9px; color: #eaffbd; background: rgb(25 31 19 / 92%); border: 1px solid rgb(215 255 84 / 44%); border-radius: 999px; box-shadow: 0 3px 12px rgb(0 0 0 / 24%); font: 600 9px Consolas, 'Courier New', monospace; white-space: nowrap; transform: translateX(-50%); }
 .playhead { position: absolute; z-index: 8; top: 0; bottom: 0; left: 0; width: 28px; margin-left: -14px; cursor: ew-resize; touch-action: none; pointer-events: auto; opacity: 0; outline: none; transition: opacity 0.12s ease; will-change: left; }
 .playhead::before { position: absolute; top: 0; left: 50%; width: 0; height: 0; border-top: 7px solid var(--lime); border-right: 6px solid transparent; border-left: 6px solid transparent; content: ''; transform: translateX(-50%); }
 .playhead::after { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; content: ''; background: var(--lime); box-shadow: 0 0 10px #d7ff54b3; transform: translateX(-50%); }
@@ -131,10 +131,10 @@
 .playhead:focus-visible { filter: drop-shadow(0 0 5px var(--lime)); }
 .timeline-fade-handles { position: absolute; z-index: 10; inset: 0; background: transparent !important; border: 0; box-shadow: none; pointer-events: none; }
 .timeline-fade-handles[hidden] { display: none; }
-.timeline-fade-in-control { position: absolute; top: 0; bottom: 0; background: transparent !important; border: 0; box-shadow: none; pointer-events: none; }
-.timeline-fade-in-ramp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; background: transparent !important; pointer-events: none; }
-.timeline-fade-in-ramp path { fill: none; stroke: url(#timeline-fade-gradient); stroke: var(--lime); stroke-width: 2.5; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px #d7ff5480); }
-.timeline-fade-in-handle { position: absolute; z-index: 1; display: grid; width: 14px; height: 14px; min-height: 14px; place-items: center; padding: 0; transform: translate(-50%, -50%); color: #171b0f; background: var(--lime); border: 2px solid #f2ffc2; border-radius: 50%; box-shadow: 0 1px 5px #0008, 0 0 5px #d7ff5470; cursor: ew-resize; touch-action: none; pointer-events: auto; }
+.timeline-fade-in-control { position: absolute; top: 0; bottom: 0; background: none !important; border: 0 !important; border-radius: 0; box-shadow: none !important; pointer-events: none; }
+.timeline-fade-in-ramp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; background: none !important; border: 0 !important; border-radius: 0; box-shadow: none !important; pointer-events: none; }
+.timeline-fade-in-ramp path { fill: none; stroke: var(--lime); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 75%)) drop-shadow(0 0 5px #d7ff5480); }
+.timeline-fade-in-handle { position: absolute; z-index: 1; display: grid; width: 18px; height: 18px; min-height: 18px; place-items: center; padding: 0; transform: translate(-50%, -50%); color: #171b0f; background: #eaff9b; border: 2px solid #536a27; border-radius: 50%; box-shadow: 0 1px 4px #000b, 0 0 0 3px rgb(215 255 84 / 20%); cursor: ew-resize; touch-action: none; pointer-events: auto; }
 .timeline-fade-in-handle::after { width: 3px; height: 3px; background: #171b0f; border-radius: 50%; content: ''; }
 .timeline-fade-in-handle:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 

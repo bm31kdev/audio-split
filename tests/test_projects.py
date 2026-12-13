@@ -28,6 +28,21 @@ def test_project_state_accepts_guitar_and_piano_controls():
     })
 
 
+def test_project_state_accepts_vocal_pitch_echo_effects_and_automation():
+    validate_project_state({
+        "effects": {"vocals": {"vocalHighEcho": 42, "vocalLowEcho": 28}},
+        "automation": {"vocals": {
+            "points": [],
+            "activeLane": "vocalHighEcho",
+            "activeEffects": ["vocalHighEcho", "vocalLowEcho"],
+            "lanes": {
+                "vocalHighEcho": [{"time": 0, "value": 42}, {"time": 10, "value": 0}],
+                "vocalLowEcho": [{"time": 0, "value": 0}],
+            },
+        }},
+    })
+
+
 def test_project_state_validates_persisted_non_ripple_timeline_edits():
     validate_project_state({
         "timelineSilenceRanges": {
