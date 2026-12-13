@@ -25,7 +25,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -48,6 +48,7 @@ export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused 
 let draggedPlayhead = null, playheadPointerId = null, automationDragState = null, regionSelectionDragState = null;
 const timelineSelections = new Map();
 const timelineCutMarkers = new Map();
+const timelineSplits = new Map();
 let nextTimelineCutMarkerId = 1;
 const taskIsland = createTaskIsland({
   $,
@@ -421,17 +422,26 @@ export function getTimelineCutMarkers(name) {
 
 export function clearTimelineCutMarkers() {
   timelineCutMarkers.clear();
+  timelineSplits.clear();
   document.querySelectorAll('[data-cut-markers]').forEach(layer => layer.remove());
 }
 
 export function scaleTimelineCutMarkers(name, scale) {
   if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('scale must be greater than zero.');
   const markers = timelineCutMarkers.get(name);
-  if (!markers) return;
-  timelineCutMarkers.set(name, markers.map(marker => Object.freeze({
-    ...marker,
-    seconds: marker.seconds * scale,
-  })));
+  if (markers) {
+    timelineCutMarkers.set(name, markers.map(marker => Object.freeze({
+      ...marker,
+      seconds: marker.seconds * scale,
+    })));
+  }
+  const splits = timelineSplits.get(name);
+  if (splits) {
+    timelineSplits.set(name, splits.map(marker => Object.freeze({
+      ...marker,
+      seconds: marker.seconds * scale,
+    })));
+  }
 }
 
 export function addTimelineCutMarker(name, seconds = playheadOffset) {
@@ -458,6 +468,51 @@ export function removeTimelineCutMarker(name, markerId) {
   return true;
 }
 
+export function splitTimelineRegionAtPlayhead(name, seconds = playheadOffset) {
+  const buffer = tracks[name];
+  if (!buffer) return { ok: false, reason: 'track' };
+  if (!Number.isFinite(seconds)) return { ok: false, reason: 'position' };
+  const selection = timelineSelections.get(name);
+  const startSeconds = selection?.startSeconds ?? 0;
+  const endSeconds = selection?.endSeconds ?? buffer.duration;
+  const splitSeconds = Math.round(seconds * buffer.sampleRate) / buffer.sampleRate;
+  if (splitSeconds <= startSeconds || splitSeconds >= endSeconds) return { ok: false, reason: 'outside' };
+  const splits = timelineSplits.get(name) || [];
+  if (splits.some(split => split.seconds === splitSeconds)) return { ok: false, reason: 'duplicate' };
+  splits.push(Object.freeze({ id: nextTimelineCutMarkerId++, seconds: splitSeconds }));
+  splits.sort((left, right) => left.seconds - right.seconds);
+  timelineSplits.set(name, splits);
+  renderTimelineCutMarkers(name);
+  return { ok: true, segments: getTimelineSegments(name) };
+}
+
+export function getTimelineSegments(name) {
+  const buffer = tracks[name];
+  if (!buffer) return [];
+  const selection = timelineSelections.get(name);
+  const startSeconds = selection?.startSeconds ?? 0;
+  const endSeconds = selection?.endSeconds ?? buffer.duration;
+  const boundaries = [
+    startSeconds,
+    ...(timelineSplits.get(name) || [])
+      .map(split => split.seconds)
+      .filter(seconds => seconds > startSeconds && seconds < endSeconds),
+    endSeconds,
+  ].sort((left, right) => left - right);
+  return Object.freeze(boundaries.slice(1).map((end, index) => createTimelineSelection(boundaries[index], end)));
+}
+
+export function removeTimelineSplit(name, splitId) {
+  const splits = timelineSplits.get(name);
+  if (!splits) return false;
+  const index = splits.findIndex(split => split.id === splitId);
+  if (index < 0) return false;
+  splits.splice(index, 1);
+  if (!splits.length) timelineSplits.delete(name);
+  renderTimelineCutMarkers(name);
+  return true;
+}
+
 export function renderTimelineCutMarkers(name) {
   const content = document.querySelector(`[data-wave-content="${name}"]`);
   const buffer = tracks[name];
@@ -472,16 +527,24 @@ export function renderTimelineCutMarkers(name) {
     content.append(layer);
   }
   layer.replaceChildren();
-  for (const marker of timelineCutMarkers.get(name) || []) {
+  const markers = [
+    ...(timelineCutMarkers.get(name) || []).map(marker => ({ ...marker, kind: 'marker' })),
+    ...(timelineSplits.get(name) || []).map(marker => ({ ...marker, kind: 'split' })),
+  ].sort((left, right) => left.seconds - right.seconds);
+  for (const marker of markers) {
     const control = document.createElement('span');
     const timeLabel = formatTimelineTick(marker.seconds, 0.000001);
-    control.className = 'timeline-cut-marker';
-    control.dataset.cutMarker = String(marker.id);
+    control.className = `timeline-cut-marker${marker.kind === 'split' ? ' is-region-split' : ''}`;
+    if (marker.kind === 'marker') control.dataset.cutMarker = String(marker.id);
+    else control.dataset.timelineSplitMarker = String(marker.id);
     control.setAttribute('role', 'button');
     control.setAttribute('tabindex', '0');
     control.setAttribute('aria-keyshortcuts', 'Enter Space Delete Backspace');
-    control.setAttribute('aria-label', t('timeline.removeCutMarker', { time: timeLabel }));
-    control.title = t('timeline.removeCutMarker', { time: timeLabel });
+    const label = marker.kind === 'split'
+      ? t('timeline.removeRegionSplit', { time: timeLabel })
+      : t('timeline.removeCutMarker', { time: timeLabel });
+    control.setAttribute('aria-label', label);
+    control.title = label;
     control.style.left = `${marker.seconds / buffer.duration * 100}%`;
     const line = document.createElement('span');
     line.className = 'timeline-cut-marker-line';
@@ -490,8 +553,13 @@ export function renderTimelineCutMarkers(name) {
     const remove = event => {
       event.preventDefault();
       event.stopPropagation();
-      removeTimelineCutMarker(name, marker.id);
-      status(t('timeline.cutMarkerRemoved', { time: timeLabel }));
+      if (marker.kind === 'split') {
+        removeTimelineSplit(name, marker.id);
+        status(t('timeline.regionSplitRemoved', { time: timeLabel }));
+      } else {
+        removeTimelineCutMarker(name, marker.id);
+        status(t('timeline.cutMarkerRemoved', { time: timeLabel }));
+      }
     };
     control.addEventListener('pointerdown', event => {
       event.stopPropagation();
@@ -1133,6 +1201,25 @@ export function bindAutomation() {
       status(t('timeline.cutMarkerAdded', {
         track: t(stemInfo[name].titleKey),
         time: formatTimelineTick(marker.seconds, 0.000001),
+      }));
+    });
+  });
+  document.querySelectorAll('[data-region-split]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.regionSplit;
+      const result = splitTimelineRegionAtPlayhead(name);
+      if (!result.ok) {
+        status(t(`timeline.regionSplitUnavailable.${result.reason}`), true);
+        return;
+      }
+      const selection = timelineSelections.get(name);
+      const startSeconds = selection?.startSeconds ?? 0;
+      const endSeconds = selection?.endSeconds ?? tracks[name].duration;
+      status(t('timeline.regionSplitAdded', {
+        track: t(stemInfo[name].titleKey),
+        segments: result.segments.length,
+        start: formatTimelineTick(startSeconds, 0.000001),
+        end: formatTimelineTick(endSeconds, 0.000001),
       }));
     });
   });

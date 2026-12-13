@@ -185,3 +185,17 @@ export function extendTimelineSelection(selection, direction, anchorSeconds, dur
   if (endSeconds - startSeconds < gap) return null;
   return createTimelineSelection(startSeconds, endSeconds);
 }
+
+export function splitTimelineRegion(startSeconds, endSeconds, splitSeconds) {
+  assertFinite(startSeconds, 'startSeconds');
+  assertFinite(endSeconds, 'endSeconds');
+  assertFinite(splitSeconds, 'splitSeconds');
+  if (startSeconds < 0 || endSeconds <= startSeconds
+    || splitSeconds <= startSeconds || splitSeconds >= endSeconds) {
+    throw new RangeError('The split point must be strictly inside a valid timeline region.');
+  }
+  return Object.freeze([
+    createTimelineSelection(startSeconds, splitSeconds),
+    createTimelineSelection(splitSeconds, endSeconds),
+  ]);
+}

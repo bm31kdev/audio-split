@@ -214,3 +214,16 @@ test('extends selections from the playhead and clamps keyboard extensions to tra
   assert.equal(extendTimelineSelection(null, -1, 0, 10, 0.1, 0.001), null);
   assert.throws(() => extendTimelineSelection(null, 0, 2, 10, 0.1), RangeError);
 });
+
+test('splits a timeline region into two non-empty adjacent segments', async () => {
+  const { splitTimelineRegion } = await import(unitsUrl.href);
+
+  assert.deepEqual(splitTimelineRegion(1, 4, 2.5), [
+    { startSeconds: 1, endSeconds: 2.5 },
+    { startSeconds: 2.5, endSeconds: 4 },
+  ]);
+  assert.equal(Object.isFrozen(splitTimelineRegion(1, 4, 2.5)), true);
+  assert.throws(() => splitTimelineRegion(1, 4, 1), RangeError);
+  assert.throws(() => splitTimelineRegion(1, 4, 4), RangeError);
+  assert.throws(() => splitTimelineRegion(4, 1, 2), RangeError);
+});
