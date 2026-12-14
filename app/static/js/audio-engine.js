@@ -639,10 +639,11 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     ramp.setAttribute('preserveAspectRatio', 'none');
     ramp.setAttribute('fill', 'none');
     ramp.setAttribute('aria-hidden', 'true');
+    const fadeEndpointY = fadeInSeconds > 0 ? 24 : 94;
     if (fadeInSeconds > 0) {
       const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       const fadeEnd = fadeRatio * 100;
-      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} 24 ${fadeEnd} 24`);
+      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} ${fadeEndpointY} ${fadeEnd} ${fadeEndpointY}`);
       ramp.append(curve);
     }
     const handle = document.createElement('button');
@@ -654,7 +655,8 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     handle.dataset.fadeEnd = String(segment.endSeconds);
     handle.dataset.fadeValue = String(fadeInSeconds);
     handle.style.left = `${fadeRatio * 100}%`;
-    handle.style.top = `${72 - fadeRatio * 42}%`;
+    // Keep the grab point centered on the visible end of the fade curve.
+    handle.style.top = `${fadeEndpointY}%`;
     if (segment.startSeconds === 0 && fadeInSeconds === 0) handle.style.transform = 'translate(0, -50%)';
     handle.setAttribute('role', 'slider');
     handle.setAttribute('tabindex', '0');
