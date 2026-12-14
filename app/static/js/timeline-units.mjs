@@ -104,6 +104,53 @@ export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2)
     || left.channel - right.channel);
 }
 
+// Update one side of a region fade while preserving the opposite side on all channels.
+export function updateTimelineFadeDuration(fades, options) {
+  const { durationSeconds, channelCount, regionId, startSeconds, endSeconds, requestedSeconds, direction } = options || {};
+  assertFinite(durationSeconds, 'durationSeconds');
+  assertFinite(startSeconds, 'startSeconds');
+  assertFinite(endSeconds, 'endSeconds');
+  assertFinite(requestedSeconds, 'requestedSeconds');
+  if (!['in', 'out'].includes(direction) || typeof regionId !== 'string'
+      || !Number.isInteger(channelCount) || channelCount < 1 || channelCount > 8
+      || durationSeconds <= 0 || startSeconds < 0 || endSeconds <= startSeconds
+      || endSeconds > durationSeconds || requestedSeconds < 0) {
+    throw new RangeError('Fade direction, region, or requested duration is invalid.');
+  }
+  const normalized = normalizeTimelineFades(fades, durationSeconds, channelCount);
+  const tolerance = 1 / 192_000;
+  const regionFades = normalized.filter(fade => fade.regionId === regionId
+    && Math.abs(fade.startSeconds - startSeconds) <= tolerance
+    && Math.abs(fade.endSeconds - endSeconds) <= tolerance);
+  const targetKey = direction === 'in' ? 'fadeInSeconds' : 'fadeOutSeconds';
+  const oppositeKey = direction === 'in' ? 'fadeOutSeconds' : 'fadeInSeconds';
+  const oppositeByChannel = new Map(regionFades.map(fade => [fade.channel, fade[oppositeKey]]));
+  const regionDuration = endSeconds - startSeconds;
+  const maxDuration = Math.min(...Array.from({ length: channelCount }, (_, channel) =>
+    regionDuration - (oppositeByChannel.get(channel) || 0)));
+  const nextDuration = Math.max(0, Math.min(requestedSeconds, maxDuration));
+  const unchanged = regionFades.length === channelCount
+    && regionFades.every(fade => Math.abs(fade[targetKey] - nextDuration) < tolerance);
+  if (unchanged || (!regionFades.length && nextDuration < tolerance)) {
+    return { fades: normalized, changed: false, durationSeconds: nextDuration };
+  }
+
+  const updated = normalized.filter(fade => !regionFades.includes(fade));
+  for (let channel = 0; channel < channelCount; channel += 1) {
+    const oppositeDuration = oppositeByChannel.get(channel) || 0;
+    const values = direction === 'in'
+      ? { fadeInSeconds: nextDuration, fadeOutSeconds: oppositeDuration }
+      : { fadeInSeconds: oppositeDuration, fadeOutSeconds: nextDuration };
+    if (values.fadeInSeconds < tolerance && values.fadeOutSeconds < tolerance) continue;
+    updated.push({ regionId, startSeconds, endSeconds, channel, ...values });
+  }
+  return {
+    fades: normalizeTimelineFades(updated, durationSeconds, channelCount),
+    changed: true,
+    durationSeconds: nextDuration,
+  };
+}
+
 export function timelineTickStep(durationSeconds, pixelWidth, minimumSpacing = 64) {
   assertFinite(durationSeconds, 'durationSeconds');
   assertFinite(pixelWidth, 'pixelWidth');

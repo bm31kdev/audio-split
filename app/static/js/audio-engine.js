@@ -26,7 +26,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial-audio.js'
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -481,51 +481,51 @@ function timelineFadeForSegment(name, segment) {
     && Math.abs(fade.endSeconds - segment.endSeconds) <= tolerance);
 }
 
-/** Set one fade-in duration on every channel of a timeline region. */
-export function setTimelineFadeIn(name, startSeconds, endSeconds, requestedSeconds) {
+/** Set one side of the fade on every channel of a timeline region. */
+export function setTimelineFadeDuration(name, startSeconds, endSeconds, requestedSeconds, direction = 'in') {
   const source = timelineBaseBuffers.get(name) || tracks[name];
   if (!source || ![startSeconds, endSeconds, requestedSeconds].every(Number.isFinite)
       || startSeconds < 0 || endSeconds <= startSeconds || endSeconds > source.duration
-      || requestedSeconds < 0) return false;
-  const regionDuration = endSeconds - startSeconds;
-  const tolerance = 1 / source.sampleRate;
+      || requestedSeconds < 0 || !['in', 'out'].includes(direction)) return false;
   const existing = timelineFades.get(name) || [];
-  const regionFades = existing.filter(fade =>
-    Math.abs(fade.startSeconds - startSeconds) <= tolerance
-    && Math.abs(fade.endSeconds - endSeconds) <= tolerance);
-  const fadeOutByChannel = new Map(regionFades.map(fade => [fade.channel, fade.fadeOutSeconds]));
-  const maxFadeIn = Math.min(...Array.from({ length: source.numberOfChannels }, (_, channel) =>
-    regionDuration - (fadeOutByChannel.get(channel) || 0)));
-  const fadeInSeconds = Math.max(0, Math.min(requestedSeconds, maxFadeIn));
-  const unchanged = regionFades.length === source.numberOfChannels
-    && regionFades.every(fade => Math.abs(fade.fadeInSeconds - fadeInSeconds) < tolerance);
-  if (unchanged || (!regionFades.length && fadeInSeconds < tolerance)) return false;
-
+  const regionFades = timelineFadeForSegment(name, { startSeconds, endSeconds });
   const regionId = regionFades[0]?.regionId
     || `region-${Math.round(startSeconds * source.sampleRate)}-${Math.round(endSeconds * source.sampleRate)}`;
-  const updated = existing.filter(fade => !regionFades.includes(fade));
-  for (let channel = 0; channel < source.numberOfChannels; channel += 1) {
-    const fadeOutSeconds = fadeOutByChannel.get(channel) || 0;
-    if (fadeInSeconds < tolerance && fadeOutSeconds < tolerance) continue;
-    updated.push({ regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds });
-  }
-  const normalized = normalizeTimelineFades(updated, source.duration, source.numberOfChannels);
-  if (normalized.length) timelineFades.set(name, normalized);
+  const result = updateTimelineFadeDuration(existing, {
+    durationSeconds: source.duration,
+    channelCount: source.numberOfChannels,
+    regionId,
+    startSeconds,
+    endSeconds,
+    requestedSeconds,
+    direction,
+  });
+  if (!result.changed) return false;
+  if (result.fades.length) timelineFades.set(name, result.fades);
   else timelineFades.delete(name);
   renderTimelineFadeHandles(name);
   return true;
+}
+
+export function setTimelineFadeIn(name, startSeconds, endSeconds, requestedSeconds) {
+  return setTimelineFadeDuration(name, startSeconds, endSeconds, requestedSeconds, 'in');
+}
+export function setTimelineFadeOut(name, startSeconds, endSeconds, requestedSeconds) {
+  return setTimelineFadeDuration(name, startSeconds, endSeconds, requestedSeconds, 'out');
 }
 
 function bindTimelineFadeHandles(stage, name) {
   if (stage.dataset.fadeHandlesBound === 'true') return;
   stage.dataset.fadeHandlesBound = 'true';
   stage.addEventListener('pointerdown', event => {
-    const handle = event.target instanceof Element ? event.target.closest('[data-fade-in-handle]') : null;
+    const handle = event.target instanceof Element ? event.target.closest('[data-fade-handle]') : null;
     if (!handle || event.button !== 0 || timelineFadeDragState) return;
+    const direction = handle.dataset.fadeDirection;
     event.preventDefault();
     event.stopPropagation();
     timelineFadeDragState = {
       stage, name, pointerId: event.pointerId,
+      direction,
       startSeconds: Number(handle.dataset.fadeStart),
       endSeconds: Number(handle.dataset.fadeEnd),
       initialSeconds: Number(handle.dataset.fadeValue),
@@ -539,9 +539,13 @@ function bindTimelineFadeHandles(stage, name) {
     if (!drag || drag.stage !== stage || drag.pointerId !== event.pointerId) return;
     const rect = stage.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
-    const requested = Math.max(0, ratio * tracks[name].duration - drag.startSeconds);
-    if (!setTimelineFadeIn(name, drag.startSeconds, drag.endSeconds, requested)) return;
-    drag.currentSeconds = Math.max(0, ...timelineFadeForSegment(name, drag).map(fade => fade.fadeInSeconds));
+    const pointerSeconds = ratio * tracks[name].duration;
+    const requested = drag.direction === 'out'
+      ? drag.endSeconds - pointerSeconds
+      : pointerSeconds - drag.startSeconds;
+    if (!setTimelineFadeDuration(name, drag.startSeconds, drag.endSeconds, Math.max(0, requested), drag.direction)) return;
+    const key = drag.direction === 'out' ? 'fadeOutSeconds' : 'fadeInSeconds';
+    drag.currentSeconds = Math.max(0, ...timelineFadeForSegment(name, drag).map(fade => fade[key]));
     drag.changed = true;
   });
   const finishDrag = (event, cancelled = false) => {
@@ -550,12 +554,12 @@ function bindTimelineFadeHandles(stage, name) {
     timelineFadeDragState = null;
     try { stage.releasePointerCapture(event.pointerId); } catch {}
     if (cancelled) {
-      setTimelineFadeIn(name, drag.startSeconds, drag.endSeconds, drag.initialSeconds);
+      setTimelineFadeDuration(name, drag.startSeconds, drag.endSeconds, drag.initialSeconds, drag.direction);
       return;
     }
     if (drag.changed) {
       markProjectDirty();
-      status(t('timeline.fadeInChanged', {
+      status(t(drag.direction === 'out' ? 'timeline.fadeOutChanged' : 'timeline.fadeInChanged', {
         track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
         duration: formatTimelineTick(drag.currentSeconds, 0.01),
       }));
@@ -565,8 +569,9 @@ function bindTimelineFadeHandles(stage, name) {
   stage.addEventListener('pointercancel', event => finishDrag(event, true));
   stage.addEventListener('lostpointercapture', event => finishDrag(event, true));
   stage.addEventListener('keydown', event => {
-    const handle = event.target instanceof Element ? event.target.closest('[data-fade-in-handle]') : null;
+    const handle = event.target instanceof Element ? event.target.closest('[data-fade-handle]') : null;
     if (!handle) return;
+    const direction = handle.dataset.fadeDirection;
     const startSeconds = Number(handle.dataset.fadeStart);
     const endSeconds = Number(handle.dataset.fadeEnd);
     const currentSeconds = Number(handle.dataset.fadeValue);
@@ -579,11 +584,11 @@ function bindTimelineFadeHandles(stage, name) {
     else return;
     event.preventDefault();
     event.stopPropagation();
-    if (!setTimelineFadeIn(name, startSeconds, endSeconds, nextSeconds)) return;
+    if (!setTimelineFadeDuration(name, startSeconds, endSeconds, nextSeconds, direction)) return;
     markProjectDirty();
-    const key = handle.dataset.fadeInKey;
+    const key = handle.dataset.fadeKey;
     renderTimelineFadeHandles(name, key);
-    status(t('timeline.fadeInChanged', {
+    status(t(direction === 'out' ? 'timeline.fadeOutChanged' : 'timeline.fadeInChanged', {
       track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
       duration: formatTimelineTick(Math.max(0, nextSeconds), 0.01),
     }));
@@ -595,7 +600,7 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
   const buffer = tracks[name];
   if (!stage || !buffer || buffer.duration <= 0) return;
   const selection = timelineSelections.get(name);
-  const existingLayer = stage.querySelector('[data-fade-in-handles]');
+  const existingLayer = stage.querySelector('[data-fade-handles]');
   if (!selection) {
     if (existingLayer) {
       existingLayer.replaceChildren();
@@ -608,69 +613,92 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
   if (!layer) {
     layer = document.createElement('div');
     layer.className = 'timeline-fade-handles';
-    layer.dataset.fadeInHandles = name;
+    layer.dataset.fadeHandles = name;
     layer.setAttribute('role', 'group');
     stage.append(layer);
   }
   layer.hidden = false;
-  layer.setAttribute('aria-label', t('timeline.fadeInGroup', { track: t(stemInfo[name]?.titleKey || 'stem.accompaniment') }));
+  const trackLabel = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+  layer.setAttribute('aria-label', t('timeline.fadeGroup', { track: trackLabel }));
   layer.replaceChildren();
   for (const segment of getTimelineSegments(name)) {
     const regionDuration = segment.endSeconds - segment.startSeconds;
     if (regionDuration <= 0) continue;
     const records = timelineFadeForSegment(name, segment);
     const fadeInSeconds = Math.max(0, ...records.map(fade => fade.fadeInSeconds));
+    const fadeOutSeconds = Math.max(0, ...records.map(fade => fade.fadeOutSeconds));
     const startRatio = segment.startSeconds / buffer.duration;
     const widthRatio = regionDuration / buffer.duration;
-    const fadeRatio = Math.max(0, Math.min(1, fadeInSeconds / regionDuration));
+    const fadeInRatio = Math.max(0, Math.min(1, fadeInSeconds / regionDuration));
+    const fadeOutRatio = Math.max(0, Math.min(1, fadeOutSeconds / regionDuration));
     const key = `${Math.round(segment.startSeconds * buffer.sampleRate)}-${Math.round(segment.endSeconds * buffer.sampleRate)}`;
     const startLabel = formatTimelineTick(segment.startSeconds, 0.01);
     const endLabel = formatTimelineTick(segment.endSeconds, 0.01);
-    const label = t('timeline.fadeInHandleLabel', {
-      track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'), start: startLabel, end: endLabel,
-    });
     const control = document.createElement('div');
-    control.className = 'timeline-fade-in-control';
+    control.className = 'timeline-fade-control';
     control.style.left = `${startRatio * 100}%`;
     control.style.width = `${widthRatio * 100}%`;
     const ramp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    ramp.classList.add('timeline-fade-in-ramp');
+    ramp.classList.add('timeline-fade-ramp');
     ramp.setAttribute('viewBox', '0 0 100 100');
     ramp.setAttribute('preserveAspectRatio', 'none');
     ramp.setAttribute('fill', 'none');
     ramp.setAttribute('aria-hidden', 'true');
-    const fadeEndpointY = fadeInSeconds > 0 ? 24 : 94;
     if (fadeInSeconds > 0) {
       const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      const fadeEnd = fadeRatio * 100;
-      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} ${fadeEndpointY} ${fadeEnd} ${fadeEndpointY}`);
+      curve.classList.add('timeline-fade-in-curve');
+      const fadeEnd = fadeInRatio * 100;
+      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} 24 ${fadeEnd} 24`);
       ramp.append(curve);
     }
-    const handle = document.createElement('button');
-    handle.type = 'button';
-    handle.className = 'timeline-fade-in-handle';
-    handle.dataset.fadeInHandle = name;
-    handle.dataset.fadeInKey = key;
-    handle.dataset.fadeStart = String(segment.startSeconds);
-    handle.dataset.fadeEnd = String(segment.endSeconds);
-    handle.dataset.fadeValue = String(fadeInSeconds);
-    handle.style.left = `${fadeRatio * 100}%`;
-    // Keep the grab point centered on the visible end of the fade curve.
-    handle.style.top = `${fadeEndpointY}%`;
-    if (segment.startSeconds === 0 && fadeInSeconds === 0) handle.style.transform = 'translate(0, -50%)';
-    handle.setAttribute('role', 'slider');
-    handle.setAttribute('tabindex', '0');
-    handle.setAttribute('aria-label', label);
-    handle.setAttribute('aria-valuemin', '0');
-    handle.setAttribute('aria-valuemax', String(regionDuration));
-    handle.setAttribute('aria-valuenow', String(fadeInSeconds));
-    handle.setAttribute('aria-valuetext', t('timeline.fadeInValue', { duration: formatTimelineTick(fadeInSeconds, 0.01) }));
-    handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Home End');
-    handle.title = label;
-    control.append(ramp, handle);
+    if (fadeOutSeconds > 0) {
+      const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      curve.classList.add('timeline-fade-out-curve');
+      const fadeStart = 100 - fadeOutRatio * 100;
+      const span = 100 - fadeStart;
+      curve.setAttribute('d', `M ${fadeStart} 24 C ${fadeStart + span * 0.3} 24 ${100 - span * 0.35} 94 100 94`);
+      ramp.append(curve);
+    }
+    const addHandle = (direction, seconds, ratio) => {
+      const isFadeOut = direction === 'out';
+      const oppositeSeconds = isFadeOut ? fadeInSeconds : fadeOutSeconds;
+      const position = isFadeOut ? 100 - ratio * 100 : ratio * 100;
+      const endpointY = seconds > 0 ? 24 : 94;
+      const label = t(isFadeOut ? 'timeline.fadeOutHandleLabel' : 'timeline.fadeInHandleLabel', {
+        track: trackLabel, start: startLabel, end: endLabel,
+      });
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = `timeline-fade-handle timeline-fade-${direction}-handle`;
+      handle.dataset.fadeHandle = name;
+      handle.dataset.fadeDirection = direction;
+      handle.dataset.fadeKey = `${key}-${direction}`;
+      handle.dataset.fadeStart = String(segment.startSeconds);
+      handle.dataset.fadeEnd = String(segment.endSeconds);
+      handle.dataset.fadeValue = String(seconds);
+      handle.style.left = `${position}%`;
+      handle.style.top = `${endpointY}%`;
+      if ((!isFadeOut && segment.startSeconds === 0 && seconds === 0)
+          || (isFadeOut && segment.endSeconds === buffer.duration && seconds === 0)) {
+        handle.style.transform = isFadeOut ? 'translate(-100%, -50%)' : 'translate(0, -50%)';
+      }
+      handle.setAttribute('role', 'slider');
+      handle.setAttribute('tabindex', '0');
+      handle.setAttribute('aria-label', label);
+      handle.setAttribute('aria-valuemin', '0');
+      handle.setAttribute('aria-valuemax', String(Math.max(0, regionDuration - oppositeSeconds)));
+      handle.setAttribute('aria-valuenow', String(seconds));
+      handle.setAttribute('aria-valuetext', t(isFadeOut ? 'timeline.fadeOutValue' : 'timeline.fadeInValue', { duration: formatTimelineTick(seconds, 0.01) }));
+      handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Home End');
+      handle.title = label;
+      control.append(handle);
+    };
+    addHandle('in', fadeInSeconds, fadeInRatio);
+    addHandle('out', fadeOutSeconds, fadeOutRatio);
+    control.prepend(ramp);
     layer.append(control);
   }
-  if (focusKey) layer.querySelector(`[data-fade-in-key="${focusKey}"]`)?.focus({ preventScroll: true });
+  if (focusKey) layer.querySelector(`[data-fade-key="${focusKey}"]`)?.focus({ preventScroll: true });
 }
 
 onLanguageChange(() => Object.keys(tracks).forEach(name => renderTimelineFadeHandles(name)));
@@ -1774,7 +1802,7 @@ export function bindPlayheadSeeking() {
     // grab the playhead without having to hit a one-pixel stroke precisely.
     waveContent.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging) return;
-      if (event.target instanceof Element && event.target.closest('[data-cut-marker], [data-fade-in-handle]')) return;
+      if (event.target instanceof Element && event.target.closest('[data-cut-marker], [data-fade-handle]')) return;
       const rect = playhead.getBoundingClientRect();
       const grabPadding = 9;
       if (event.clientX < rect.left - grabPadding || event.clientX > rect.right + grabPadding

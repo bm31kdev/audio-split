@@ -61,6 +61,38 @@ test('normalizes region fades as independent per-channel seconds-based records',
   ]);
 });
 
+test('updates fade-out duration on every channel without overlapping the fade-in', async () => {
+  const { normalizeTimelineFades, updateTimelineFadeDuration } = await import(unitsUrl.href);
+  const initial = normalizeTimelineFades([
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.4, fadeOutSeconds: 0.2 },
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 1, fadeInSeconds: 0.4, fadeOutSeconds: 0.2 },
+  ], 8, 2);
+  const result = updateTimelineFadeDuration(initial, {
+    durationSeconds: 8, channelCount: 2, regionId: 'region-a',
+    startSeconds: 1, endSeconds: 4, requestedSeconds: 9, direction: 'out',
+  });
+  assert.equal(result.changed, true);
+  assert.equal(result.durationSeconds, 2.6);
+  assert.deepEqual(result.fades.map(fade => [fade.fadeInSeconds, fade.fadeOutSeconds]), [
+    [0.4, 2.6], [0.4, 2.6],
+  ]);
+});
+
+test('removes a zero-length fade-out without deleting the region fade-in', async () => {
+  const { normalizeTimelineFades, updateTimelineFadeDuration } = await import(unitsUrl.href);
+  const initial = normalizeTimelineFades([
+    { regionId: 'region-a', startSeconds: 0, endSeconds: 2, channel: 0, fadeInSeconds: 0.5, fadeOutSeconds: 0.25 },
+  ], 2, 1);
+  const result = updateTimelineFadeDuration(initial, {
+    durationSeconds: 2, channelCount: 1, regionId: 'region-a',
+    startSeconds: 0, endSeconds: 2, requestedSeconds: 0, direction: 'out',
+  });
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.fades, [
+    { regionId: 'region-a', startSeconds: 0, endSeconds: 2, channel: 0, fadeInSeconds: 0.5, fadeOutSeconds: 0 },
+  ]);
+});
+
 test('rejects invalid region bounds, channel duplicates, and overlapping fade lengths', async () => {
   const { normalizeTimelineFades } = await import(unitsUrl.href);
   const fade = { regionId: 'region-a', startSeconds: 1, endSeconds: 2, channel: 0, fadeInSeconds: 0.2, fadeOutSeconds: 0.2 };
