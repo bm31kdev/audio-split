@@ -7,7 +7,7 @@ import { assignShortcut, formatShortcut, getShortcutBindings, getShortcutVolumeT
 
 // Modal fragments share the module cache version so page updates also refresh them.
 const componentPath = (name) => {
-  const url = new URL(`../components/${name}`, import.meta.url);
+  const url = new URL(`../../components/${name}`, import.meta.url);
   url.search = new URL(import.meta.url).search;
   return url;
 };
