@@ -1,7 +1,7 @@
-import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation } from './audio-engine.js';
+import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation } from './audio-engine.js?v=structure-20261215';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
-import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial-audio.js';
+import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
 
 export function snapshotTrackControls(names) {

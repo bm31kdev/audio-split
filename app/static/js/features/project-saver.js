@@ -1,12 +1,12 @@
 import {
   $, tracks, apiJson, status, autosaveNotice,
   clockTime, setPlaybackLabel,
-} from '../audio-engine.js';
+} from '../audio-engine.js?v=structure-20261215';
 import { getLanguage, t } from '../i18n.js';
 import { libraryLabels } from '../library-text.js';
-import { savePayload } from '../track-state.js';
-import { hasSpatialStyle } from '../spatial-audio.js';
-import { supportsSpatialSettings } from '../spatial-compatibility.js';
+import { savePayload } from '../track-state.js?v=structure-20261215';
+import { hasSpatialStyle } from '../spatial/spatial-audio.js';
+import { supportsSpatialSettings } from '../spatial/spatial-compatibility.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 
 export function createProjectSaver({ state, deps }) {

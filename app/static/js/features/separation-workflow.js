@@ -3,7 +3,7 @@ import {
   stopSeparationProgressPolling, ensureAudioContext, getAudioContext, stemInfo,
   setTransportState, setPlaybackLabel, ensureAutomation, drawWaveform,
   refreshAutomation, apiJson, uploadFormDataWithProgress, setTimelineBaseBuffer,
-} from '../audio-engine.js';
+} from '../audio-engine.js?v=structure-20261215';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 

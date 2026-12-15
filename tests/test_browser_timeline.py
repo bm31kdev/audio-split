@@ -1,0 +1,322 @@
+import re
+import pytest
+from playwright.sync_api import expect
+from app import main
+from app.api.routes import separation as separation_routes
+
+pytestmark = pytest.mark.browser
+
+def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_url, browser_wav_bytes):
+    page = checked_page
+    page.add_init_script("""window.__waveformTickLabels = {};
+      const clearRect = CanvasRenderingContext2D.prototype.clearRect;
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.clearRect = function(...args) {
+        if (this.canvas.matches('[data-waveform="vocals"]')) window.__waveformTickLabels[this.canvas.width] = [];
+        return clearRect.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+        if (this.canvas.matches('[data-waveform="vocals"]')) {
+          (window.__waveformTickLabels[this.canvas.width] ||= []).push(String(text));
+        }
+        return fillText.call(this, text, ...args);
+      };""")
+    page.goto(f"{studio_url}/#home")
+    expect(page.locator("#musicAnalysisModal")).to_be_attached()
+    page.locator("#fileInput").set_input_files({"name": "Timeline zoom.wav", "mimeType": "audio/wav", "buffer": browser_wav_bytes})
+    page.locator("#separateButton").click()
+    page.locator("#acceptAnalysisButton").click(timeout=15_000)
+    expect(page.locator("#mixer")).to_be_visible()
+
+    canvas = page.locator('[data-waveform="vocals"]')
+    initial_width = canvas.evaluate("(element) => element.width")
+    page.wait_for_function("(width) => (window.__waveformTickLabels[width] || []).length > 0", arg=initial_width)
+    initial_count = page.evaluate("(width) => window.__waveformTickLabels[width].length", initial_width)
+
+    pointer_anchor = page.evaluate("""() => {
+      const track = document.querySelector('[data-track="vocals"]');
+      const area = track.querySelector('.wave-area');
+      area.scrollLeft = 0;
+      const pointerX = area.clientWidth * 0.25;
+      const bounds = area.getBoundingClientRect();
+      area.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true,
+        ctrlKey: true,
+        deltaY: -1,
+        clientX: bounds.left + pointerX,
+      }));
+      return pointerX / area.scrollWidth;
+    }""")
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
+    anchored_ratio = page.evaluate("""() => {
+      const track = document.querySelector('[data-track="vocals"]');
+      const area = track.querySelector('.wave-area');
+      const pointerX = area.clientWidth * 0.25;
+      return (area.scrollLeft + pointerX) / area.scrollWidth;
+    }""")
+    assert abs(anchored_ratio - pointer_anchor) < 0.02
+
+    zoom_out = page.locator('[data-timeline-zoom-out="vocals"]')
+    zoom_in = page.locator('[data-timeline-zoom-in="vocals"]')
+    expect(zoom_out).to_be_visible()
+    expect(zoom_in).to_be_visible()
+    control_heights = page.locator('[data-track="vocals"]').evaluate("""track => {
+      const height = selector => track.querySelector(selector).getBoundingClientRect().height;
+      return {
+        zoomOut: height('[data-timeline-zoom-out]'),
+        zoomIn: height('[data-timeline-zoom-in]'),
+        selectAll: height('[data-selection-all]'),
+        clearSelection: height('[data-selection-clear]'),
+        syncSelection: height('[data-selection-sync]'),
+        pan: height('[data-select-automation-lane][data-lane="pan"]'),
+        volume: height('[data-select-automation-lane][data-lane="volume"]'),
+      };
+    }""")
+    assert control_heights["zoomOut"] == control_heights["pan"] == control_heights["volume"]
+    assert control_heights["zoomIn"] == control_heights["pan"]
+    assert control_heights["selectAll"] == control_heights["pan"]
+    assert control_heights["clearSelection"] == control_heights["pan"]
+    assert control_heights["syncSelection"] == control_heights["pan"]
+    zoom_out.click()
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
+    expect(zoom_out).to_be_disabled()
+
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
+    region = page.locator('[data-region-selection="vocals"]')
+    expect(region).to_be_visible()
+    page.evaluate("""async () => {
+      const { seekMix } = await import('/static/js/audio-engine.js');
+      seekMix(1, false);
+    }""")
+    page.locator('[data-cut-marker-add="vocals"]').click()
+    cut_marker = page.locator('[data-cut-markers="vocals"] [data-cut-marker]')
+    expect(cut_marker).to_be_visible()
+    expect(cut_marker).to_have_attribute("aria-label", re.compile(r"Supprimer le marqueur.*0:01"))
+    expect(page.locator("#statusText")).to_contain_text("Le fichier audio original reste intact")
+    page.evaluate("""async () => {
+      const { tracks } = await import('/static/js/audio-engine.js');
+      window.__cutMarkerBuffer = tracks.vocals;
+      window.__cutMarkerChannel = tracks.vocals.getChannelData(0);
+      window.__cutMarkerSample = window.__cutMarkerChannel[0];
+    }""")
+    cut_marker.click()
+    expect(page.locator('[data-cut-markers="vocals"] [data-cut-marker]')).to_have_count(0)
+    marker_audio_state = page.evaluate("""async () => {
+      const { tracks, playheadOffset, getTimelineCutMarkers } = await import('/static/js/audio-engine.js');
+      return {
+        sameBuffer: tracks.vocals === window.__cutMarkerBuffer,
+        sameChannel: tracks.vocals.getChannelData(0) === window.__cutMarkerChannel,
+        sameSample: tracks.vocals.getChannelData(0)[0] === window.__cutMarkerSample,
+        playheadOffset,
+        markers: getTimelineCutMarkers('vocals'),
+      };
+    }""")
+    assert marker_audio_state["sameBuffer"]
+    assert marker_audio_state["sameChannel"]
+    assert marker_audio_state["sameSample"]
+    assert marker_audio_state["playheadOffset"] == pytest.approx(1)
+    assert marker_audio_state["markers"] == []
+    sync_selection = page.locator('[data-selection-sync="vocals"]')
+    expect(sync_selection).to_be_enabled()
+    sync_selection.click()
+    synced_range = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('accompaniment');
+    }""")
+    assert synced_range["startSeconds"] == pytest.approx(0.5)
+    assert synced_range["endSeconds"] == pytest.approx(1.5)
+    expect(page.locator("#statusText")).to_contain_text("Pistes synchronisées : 1")
+    clipped_sync = page.evaluate("""async () => {
+      const { tracks, setTimelineSelection, synchronizeTimelineSelection, getTimelineSelection } =
+        await import('/static/js/audio-engine.js');
+      const accompaniment = tracks.accompaniment;
+      try {
+        tracks.accompaniment = { duration: 1, sampleRate: accompaniment.sampleRate };
+        setTimelineSelection('vocals', 0.5, 1.5);
+        const result = synchronizeTimelineSelection('vocals');
+        return { result, selection: getTimelineSelection('accompaniment') };
+      } finally {
+        tracks.accompaniment = accompaniment;
+        setTimelineSelection('accompaniment', 0.5, 1.5);
+      }
+    }""")
+    assert clipped_sync["result"] == {"synced": 1, "skipped": 0}
+    assert clipped_sync["selection"]["startSeconds"] == pytest.approx(0.5)
+    assert clipped_sync["selection"]["endSeconds"] == pytest.approx(1)
+    skipped_sync = page.evaluate("""async () => {
+      const { tracks, setTimelineSelection, synchronizeTimelineSelection, getTimelineSelection } =
+        await import('/static/js/audio-engine.js');
+      const accompaniment = tracks.accompaniment;
+      try {
+        tracks.accompaniment = { duration: 0.25, sampleRate: accompaniment.sampleRate };
+        setTimelineSelection('vocals', 0.5, 1.5);
+        const result = synchronizeTimelineSelection('vocals');
+        return { result, selection: getTimelineSelection('accompaniment') };
+      } finally {
+        tracks.accompaniment = accompaniment;
+        setTimelineSelection('accompaniment', 0.5, 1.5);
+      }
+    }""")
+    assert skipped_sync["result"] == {"synced": 0, "skipped": 1}
+    assert skipped_sync["selection"]["startSeconds"] == pytest.approx(0.5)
+    assert skipped_sync["selection"]["endSeconds"] == pytest.approx(1.5)
+    select_all = page.locator('[data-selection-all="vocals"]')
+    clear_selection = page.locator('[data-selection-clear="vocals"]')
+    expect(select_all).to_have_attribute("aria-label", "Tout sélectionner sur la piste Voix")
+    live_status = page.locator("#status")
+    expect(live_status).to_have_attribute("aria-live", "polite")
+    select_all.click()
+    all_selection = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert all_selection["startSeconds"] == pytest.approx(0)
+    assert all_selection["endSeconds"] == pytest.approx(3)
+    expect(page.locator("#statusText")).to_contain_text("est sélectionnée")
+    clear_selection.click()
+    expect(region).to_be_hidden()
+    expect(page.locator("#statusText")).to_contain_text("Sélection effacée")
+    clear_selection.click()
+    expect(page.locator("#statusText")).to_contain_text("Aucune sélection active")
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
+    expect(region).to_have_attribute("aria-label", re.compile(r"0:00.5.*0:01.5"))
+    expect(region.locator('[data-region-selection-label="vocals"]')).to_contain_text("0:00.5")
+    duration_output = page.locator('[data-selection-duration="vocals"]')
+    expect(duration_output).to_have_text("1.000000 s")
+    start_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="start"]')
+    end_time = page.locator('[data-selection-time-controls="vocals"] [data-selection-time-boundary="end"]')
+    expect(start_time).to_be_visible()
+    expect(start_time).to_have_attribute("aria-label", "Début de la sélection, en secondes")
+    start_time.fill("0.75")
+    start_time.press("Enter")
+    end_time.fill("1.750125")
+    end_time.press("Enter")
+    typed_selection = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert typed_selection["startSeconds"] == pytest.approx(0.75)
+    assert typed_selection["endSeconds"] == pytest.approx(1.750125)
+    expect(duration_output).to_have_text("1.000125 s")
+    expect(region).to_have_attribute("aria-label", re.compile(
+        r"0:00\.750000.*0:01\.750125.*1\.000125"
+    ))
+    canvas_box = canvas.bounding_box()
+    assert canvas_box
+    playhead_before_drag = page.evaluate("""async () => {
+      const { playheadOffset } = await import('/static/js/audio-engine.js');
+      return playheadOffset;
+    }""")
+    drag_y = canvas_box["y"] + canvas_box["height"] - 8
+    page.mouse.move(canvas_box["x"] + canvas_box["width"] * 0.2, drag_y)
+    page.mouse.down()
+    page.mouse.move(canvas_box["x"] + canvas_box["width"] * 0.6, drag_y, steps=5)
+    page.mouse.up()
+    dragged_selection = page.evaluate("""async () => {
+      const { getTimelineSelection, playheadOffset } = await import('/static/js/audio-engine.js');
+      return { selection: getTimelineSelection('vocals'), playheadOffset };
+    }""")
+    assert dragged_selection["selection"]["startSeconds"] == pytest.approx(0.6, abs=0.02)
+    assert dragged_selection["selection"]["endSeconds"] == pytest.approx(1.8, abs=0.02)
+    assert dragged_selection["playheadOffset"] == playhead_before_drag
+    page.evaluate("""async () => {
+      const { setTimelineSelection } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+    }""")
+    expect(region.locator(".region-selection-left")).to_be_visible()
+    expect(region.locator(".region-selection-right")).to_be_visible()
+    start_handle = region.locator('[data-region-selection-handle="start"]')
+    end_handle = region.locator('[data-region-selection-handle="end"]')
+    expect(start_handle).to_have_attribute("role", "slider")
+    expect(end_handle).to_have_attribute("role", "slider")
+    content_box = page.locator('[data-wave-content="vocals"]').bounding_box()
+    start_box = start_handle.bounding_box()
+    assert content_box and start_box
+    page.mouse.move(start_box["x"] + start_box["width"] / 2, start_box["y"] + start_box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(content_box["x"] + content_box["width"] * 0.3, start_box["y"] + start_box["height"] / 2, steps=4)
+    page.mouse.up()
+    changed_start = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_start["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_start["endSeconds"] == pytest.approx(1.5)
+
+    end_box = end_handle.bounding_box()
+    assert end_box
+    page.mouse.move(end_box["x"] + end_box["width"] / 2, end_box["y"] + end_box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(content_box["x"] + content_box["width"] * 0.65, end_box["y"] + end_box["height"] / 2, steps=4)
+    page.mouse.up()
+    changed_end = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_end["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_end["endSeconds"] == pytest.approx(1.95, abs=0.02)
+    end_handle.focus()
+    page.keyboard.press("ArrowRight")
+    changed_by_keyboard = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert changed_by_keyboard["startSeconds"] == pytest.approx(0.9, abs=0.02)
+    assert changed_by_keyboard["endSeconds"] == pytest.approx(2.05, abs=0.02)
+    page.evaluate("""async () => {
+      const { clearTimelineSelection } = await import('/static/js/audio-engine.js');
+      clearTimelineSelection('vocals');
+    }""")
+    expect(region).to_be_hidden()
+    page.evaluate("""async () => {
+      const { seekMix } = await import('/static/js/audio-engine.js');
+      seekMix(1, false);
+    }""")
+    playhead = page.locator('[data-playhead="vocals"]')
+    playhead.focus()
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("Shift+ArrowLeft")
+    keyboard_selection = page.evaluate("""async () => {
+      const { getTimelineSelection, playheadOffset } = await import('/static/js/audio-engine.js');
+      return { selection: getTimelineSelection('vocals'), playheadOffset };
+    }""")
+    assert keyboard_selection["selection"]["startSeconds"] == pytest.approx(0.9, abs=0.001)
+    assert keyboard_selection["selection"]["endSeconds"] == pytest.approx(1.2, abs=0.001)
+    assert keyboard_selection["playheadOffset"] == pytest.approx(1)
+    expect(playhead).to_have_attribute("aria-keyshortcuts", "Shift+ArrowLeft Shift+ArrowRight")
+    page.evaluate("""async () => {
+      const { clearTimelineSelection } = await import('/static/js/audio-engine.js');
+      clearTimelineSelection('vocals');
+    }""")
+    zoom_in.click()
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
+
+    page.locator('[data-track="vocals"]').hover()
+    page.keyboard.press("ArrowUp")
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.5'""")
+    page.keyboard.press("ArrowDown")
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
+    page.keyboard.press("0")
+    page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1'""")
+    expect(zoom_out).to_be_disabled()
+
+    page.evaluate("""() => {
+      const canvas = document.querySelector('[data-waveform="vocals"]');
+      for (let index = 0; index < 8; index += 1) {
+        canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, ctrlKey: true, deltaY: -1 }));
+      }
+    }""")
+    page.wait_for_function("(width) => document.querySelector('[data-waveform=\"vocals\"]').width >= width * 3.9", arg=initial_width)
+    zoomed_width = canvas.evaluate("(element) => element.width")
+    page.wait_for_function("(width) => (window.__waveformTickLabels[width] || []).length > 0", arg=zoomed_width)
+    zoomed_count = page.evaluate("(width) => window.__waveformTickLabels[width].length", zoomed_width)
+
+    assert zoomed_count > initial_count
+    assert any("." in label for label in page.evaluate("(width) => window.__waveformTickLabels[width]", zoomed_width))

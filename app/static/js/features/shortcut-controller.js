@@ -2,7 +2,7 @@ import {
   $, tracks, automationByTrack, audioCtx, playStartedAt, playheadOffset,
   playing, paused, status, stemInfo, automationValue, refreshAutomation,
   playMix, seekMix, timelineDuration, setTimelineTrackZoom,
-} from '../audio-engine.js';
+} from '../audio-engine.js?v=structure-20261215';
 import { formatShortcut, getShortcutAction, getShortcutBindings, getShortcutVolumeTargets } from '../keyboard-shortcuts.js';
 import { getLanguage, t } from '../i18n.js';
 import { getNextTimelineZoom } from '../timeline-units.mjs';

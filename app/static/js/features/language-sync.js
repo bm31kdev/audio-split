@@ -2,9 +2,9 @@ import {
   $, tracks, autosaveNotice, playing, paused, playStartedAt,
   getAudioContext, updatePlayheads, setTransportState, drawWaveform,
   refreshAutomation,
-} from '../audio-engine.js';
+} from '../audio-engine.js?v=structure-20261215';
 import { getLanguage, onLanguageChange } from '../i18n.js';
-import { snapshotTrackControls, renderTracks } from '../track-state.js';
+import { snapshotTrackControls, renderTracks } from '../track-state.js?v=structure-20261215';
 import { enhanceStyledDropdowns } from '../styled-dropdowns.js';
 
 export function createLanguageSync({ state, deps }) {

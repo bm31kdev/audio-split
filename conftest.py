@@ -10,7 +10,7 @@ def pytest_collection_modifyitems(config, items):
     """Apply stable markers by test area without repeating decorators."""
     for item in items:
         path = item.fspath.basename
-        if path == "test_browser.py":
+        if path.startswith("test_browser_") and path.endswith(".py"):
             item.add_marker(pytest.mark.browser)
             item.add_marker(pytest.mark.slow)
         elif path in {"test_api.py", "test_diagnostics.py", "test_projects.py"}:

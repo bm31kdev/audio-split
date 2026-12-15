@@ -1,4 +1,4 @@
-import { createAnimatedModal } from '../modal-manager.js';
+import { createAnimatedModal } from '../modal-manager.js?v=structure-20261215';
 import { createSmoothingControls } from './smoothing-controls.js';
 import { createModelLibrary } from './model-library.js';
 

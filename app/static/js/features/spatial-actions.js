@@ -1,7 +1,7 @@
 import {
   $, tracks, automationByTrack, status, stemInfo, updateLiveMix,
   rebuildPlaybackGraph, playing, paused, playMix, refreshAutomation, stop,
-} from '../audio-engine.js';
+} from '../audio-engine.js?v=structure-20261215';
 import { t } from '../i18n.js';
 import { reportBrowserError, userFacingError } from '../ui-errors.js';
 

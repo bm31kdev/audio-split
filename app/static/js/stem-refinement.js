@@ -1,6 +1,6 @@
-import { apiJson, stemInfo, updateTaskNotice } from './audio-engine.js';
+import { apiJson, stemInfo, updateTaskNotice } from './audio-engine.js?v=structure-20261215';
 import { getLanguage, onLanguageChange, t } from './i18n.js';
-import { createAnimatedModal } from './modal-manager.js';
+import { createAnimatedModal } from './modal-manager.js?v=structure-20261215';
 import { reportBrowserError, userFacingError } from './ui-errors.js';
 
 export function createRefineModal(trigger, { getSource, onApply, onAudition }) {

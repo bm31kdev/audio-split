@@ -1,3 +1,10 @@
+from playwright.sync_api import expect
+import uvicorn
+import time
+import threading
+import struct
+import socket
+import math
 import asyncio
 import io
 import tempfile
@@ -141,3 +148,47 @@ def saved_project(client, upload_audio):
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+@pytest.fixture
+def browser_wav_bytes():
+    """Audible three-second sample used by browser playback checks."""
+    rate = 8000
+    samples = [round(1000 * math.sin(2 * math.pi * 440 * frame / rate)) for frame in range(3 * rate)]
+    output = io.BytesIO()
+    with wave.open(output, "wb") as audio:
+        audio.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        audio.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return output.getvalue()
+
+
+@pytest.fixture
+def studio_url(storage, fake_audio_tools):
+    """Run the browser against a separate ephemeral local server."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        config = uvicorn.Config(main.app, log_level="warning", timeout_graceful_shutdown=2)
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while thread.is_alive() and not server.started and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert server.started, "The test FastAPI server failed to start"
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+            assert not thread.is_alive(), "The test FastAPI server failed to stop"
+
+
+@pytest.fixture
+def checked_page(page):
+    """Fail a UI test when the browser reports a console or runtime error."""
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+    yield page
+    assert not errors, "Browser errors:\n" + "\n".join(errors)
