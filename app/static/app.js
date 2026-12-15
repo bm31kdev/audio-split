@@ -19,7 +19,7 @@ import { createCacheActions } from './js/features/cache-actions.js';
 import { createLocationRouting } from './js/features/location-routing.js';
 import { createLibraryView } from './js/features/library-view.js';
 import { createMixExporter } from './js/features/mix-export.js';
-import { createSeparationWorkflow } from './js/features/separation-workflow.js';
+import { createSeparationWorkflow } from './js/features/separation-workflow.js?v=structure-20261215-1';
 import { createProjectLoader } from './js/features/project-loader.js';
 import { createProjectSaver } from './js/features/project-saver.js?v=structure-20261215';
 import { createSpatialActions } from './js/features/spatial-actions.js';
