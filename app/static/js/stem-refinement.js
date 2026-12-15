@@ -1,4 +1,4 @@
-import { apiJson, stemInfo, updateTaskNotice } from './audio-engine.js?v=structure-20261215';
+import { apiJson, stemInfo, updateTaskNotice } from './audio-engine.js?v=structure-20261215-1';
 import { getLanguage, onLanguageChange, t } from './i18n.js';
 import { createAnimatedModal } from './modal-manager.js?v=structure-20261215-2';
 import { reportBrowserError, userFacingError } from './ui-errors.js';

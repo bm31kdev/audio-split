@@ -1,4 +1,4 @@
-import { $, tracks, timelineDuration, markProjectDirty, updatePlayheads } from '../audio-engine.js?v=structure-20261215';
+import { $, tracks, timelineDuration, markProjectDirty, updatePlayheads } from '../audio-engine.js?v=structure-20261215-1';
 import { timelineSelections, timelineBaseBuffers } from './timeline-state.js';
 import { formatTimelineTick, timelineSelectionBounds } from '../timeline-units.mjs';
 import { t } from '../i18n.js';

@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime } from '../audio-engine.js?v=structure-20261215';
+import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime } from '../audio-engine.js?v=structure-20261215-1';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints, automationRanges, automationPointsFor } from './automation-model.js';
 import { getTimelineSelection, setTimelineSelection } from './timeline-edits.js';
 import { drawWaveform } from './waveform-view.js';
@@ -7,6 +7,7 @@ import { addTimelineCutMarker, getTimelineCutMarkers, removeTimelineCutMarker, s
 import { formatTimelineTick, moveTimelineSelectionBoundary } from '../timeline-units.mjs';
 import { getLanguage, t } from '../i18n.js';
 import { updateRegionSelection } from './region-selection.js';
+import { ensureVocalPitchWorklet } from '../effects/vocal-pitch-echo.js';
 let automationDragState = null, regionSelectionDragState = null;
 export function automationCoordinates(event, canvas) {
   const name = canvas?.dataset.waveform, buffer = tracks[name];

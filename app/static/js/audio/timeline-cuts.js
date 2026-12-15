@@ -1,4 +1,4 @@
-import { $, tracks, playheadOffset, timelineDuration, markProjectDirty, status, renderTimelineFadeHandles } from '../audio-engine.js?v=structure-20261215';
+import { $, tracks, playheadOffset, timelineDuration, markProjectDirty, status, renderTimelineFadeHandles } from '../audio-engine.js?v=structure-20261215-1';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits, nextTimelineEditId } from './timeline-state.js';
 import { createTimelineSelection, formatTimelineTick, timelineSelectionBounds, splitTimelineRegion } from '../timeline-units.mjs';
 import { drawWaveform } from './waveform-view.js';

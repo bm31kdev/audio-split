@@ -1,6 +1,6 @@
-import { tracks, automationByTrack, effectDefaults, effectsByTrack, audioCtx, liveNodes, saturationTarget, widthTarget } from '../audio-engine.js?v=structure-20261215';
+import { tracks, automationByTrack, effectDefaults, effectsByTrack, audioCtx, liveNodes, saturationTarget, widthTarget } from '../audio-engine.js?v=structure-20261215-1';
 import { automationValue, settings, getAutomationPan } from './controls.js';
-import { timelineDuration } from '../audio-engine.js?v=structure-20261215';
+import { timelineDuration } from '../audio-engine.js?v=structure-20261215-1';
 import { effectCatalog, effectIsAvailable } from '../effects/catalog.js';
 import { createBassSaturation, updateBassSaturation } from '../effects/bass-saturation.js';
 import { createBassBoost, updateBassBoost } from '../effects/bass-boost.js';

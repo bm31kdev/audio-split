@@ -1,4 +1,4 @@
-import { apiJson } from './audio-engine.js?v=structure-20261215';
+import { apiJson } from './audio-engine.js?v=structure-20261215-1';
 import { applyTranslations, t } from './i18n.js';
 import { createAnimatedModal, loadComponent } from './modal-manager.js?v=structure-20261215-2';
 import { supportsDiagnostics, userFacingError } from './ui-errors.js';

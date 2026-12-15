@@ -1,4 +1,4 @@
-import { tracks, automationByTrack, effectDefaults, effectsByTrack, saturationTarget, widthTarget, markProjectDirty } from '../audio-engine.js?v=structure-20261215';
+import { tracks, automationByTrack, effectDefaults, effectsByTrack, saturationTarget, widthTarget, markProjectDirty } from '../audio-engine.js?v=structure-20261215-1';
 import { effectCatalog, effectIsAvailable } from '../effects/catalog.js';
 import { trackHasEffect } from './track-audio.js';
 import { refreshAutomation } from './automation-editor.js';

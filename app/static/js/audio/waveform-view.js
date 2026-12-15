@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads } from '../audio-engine.js?v=structure-20261215';
+import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads } from '../audio-engine.js?v=structure-20261215-1';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';

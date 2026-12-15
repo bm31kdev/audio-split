@@ -1,4 +1,4 @@
-import { apiJson, status, updateTaskNotice } from '../audio-engine.js?v=structure-20261215';
+import { apiJson, status, updateTaskNotice } from '../audio-engine.js?v=structure-20261215-1';
 import { t } from '../i18n.js';
 let activeSeparationRequestId = null;
 let separationPollTimer = null;
