@@ -1,5 +1,6 @@
 """Validation for persisted project and folder manifests."""
 
+import json
 import math
 import re
 
