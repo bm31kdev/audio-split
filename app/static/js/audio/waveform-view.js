@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads } from '../audio-engine.js';
+import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';
@@ -154,7 +154,7 @@ export function bindTrackTimelineZoom() {
     if (area.dataset.wheelPanBound) return;
     area.dataset.wheelPanBound = 'true';
     area.addEventListener('wheel', event => {
-      if (event.ctrlKey || area.scrollWidth <= area.clientWidth) return;
+      if (event.ctrlKey || area.scrollWidth <= area.clientWidth || getAutomationDragging()) return;
       area.scrollLeft += Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
       event.preventDefault();
     }, { passive: false });
