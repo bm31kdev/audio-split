@@ -55,6 +55,9 @@ export function applyTimelineSilenceRanges(samples, sampleRate, ranges) {
   return samples;
 }
 
+// Fade curve types for fade-in/out transitions.
+export const FADE_CURVES = Object.freeze(['linear', 'exponential', 'equal-power']);
+
 // Persist one edit per region and audio channel. Times are seconds relative to
 // the track, while durations are relative to the region's own edges.
 export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2) {
@@ -68,15 +71,21 @@ export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2)
   const regionBounds = new Map();
   const seenChannels = new Set();
   const normalized = fades.map((fade) => {
-    if (!fade || typeof fade !== 'object'
-        || Object.keys(fade).sort().join(',') !== 'channel,endSeconds,fadeInSeconds,fadeOutSeconds,regionId,startSeconds') {
+    if (!fade || typeof fade !== 'object') {
+      throw new TypeError('A fade must contain the defined region and channel fields.');
+    }
+    const requiredKeys = ['channel', 'endSeconds', 'fadeInSeconds', 'fadeOutSeconds', 'regionId', 'startSeconds'];
+    const hasRequired = requiredKeys.every(k => k in fade);
+    const allowedExtra = ['fadeCurve'];
+    const hasOnlyAllowed = Object.keys(fade).every(k => requiredKeys.includes(k) || allowedExtra.includes(k));
+    if (!hasRequired || !hasOnlyAllowed) {
       throw new TypeError('A fade must contain the defined region and channel fields.');
     }
     const { regionId } = fade;
     if (typeof regionId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(regionId)) {
       throw new TypeError('regionId must be a short stable identifier.');
     }
-    const { startSeconds, endSeconds, fadeInSeconds, fadeOutSeconds, channel } = fade;
+    const { startSeconds, endSeconds, fadeInSeconds, fadeOutSeconds, channel, fadeCurve } = fade;
     for (const [value, name] of [[startSeconds, 'startSeconds'], [endSeconds, 'endSeconds'],
       [fadeInSeconds, 'fadeInSeconds'], [fadeOutSeconds, 'fadeOutSeconds']]) {
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`${name} must be finite.`);
@@ -88,6 +97,9 @@ export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2)
         || fadeInSeconds + fadeOutSeconds === 0) {
       throw new RangeError('Fade bounds, durations, or channel are outside the region.');
     }
+    if (fadeCurve !== undefined && !FADE_CURVES.includes(fadeCurve)) {
+      throw new RangeError(`fadeCurve must be one of: ${FADE_CURVES.join(', ')}.`);
+    }
     const previousBounds = regionBounds.get(regionId);
     if (previousBounds && (previousBounds.startSeconds !== startSeconds || previousBounds.endSeconds !== endSeconds)) {
       throw new RangeError('All channels of a region must use the same timeline bounds.');
@@ -96,7 +108,7 @@ export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2)
     const channelKey = `${regionId}:${channel}`;
     if (seenChannels.has(channelKey)) throw new RangeError('A region can have only one fade record per channel.');
     seenChannels.add(channelKey);
-    return { regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds };
+    return { regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds, fadeCurve: fadeCurve || 'equal-power' };
   });
   return normalized.sort((left, right) => left.startSeconds - right.startSeconds
     || left.endSeconds - right.endSeconds
@@ -136,18 +148,59 @@ export function updateTimelineFadeDuration(fades, options) {
   }
 
   const updated = normalized.filter(fade => !regionFades.includes(fade));
+  // Preserve existing curve per channel (default to equal-power if not set).
+  const curveByChannel = new Map(regionFades.map(fade => [fade.channel, fade.fadeCurve || 'equal-power']));
   for (let channel = 0; channel < channelCount; channel += 1) {
     const oppositeDuration = oppositeByChannel.get(channel) || 0;
     const values = direction === 'in'
       ? { fadeInSeconds: nextDuration, fadeOutSeconds: oppositeDuration }
       : { fadeInSeconds: oppositeDuration, fadeOutSeconds: nextDuration };
     if (values.fadeInSeconds < tolerance && values.fadeOutSeconds < tolerance) continue;
-    updated.push({ regionId, startSeconds, endSeconds, channel, ...values });
+    updated.push({ regionId, startSeconds, endSeconds, channel, ...values, fadeCurve: curveByChannel.get(channel) || 'equal-power' });
   }
   return {
     fades: normalizeTimelineFades(updated, durationSeconds, channelCount),
     changed: true,
     durationSeconds: nextDuration,
+  };
+}
+
+// Update the fade curve type for all channels of a region.
+export function updateTimelineFadeCurve(fades, options) {
+  const { durationSeconds, channelCount, regionId, startSeconds, endSeconds, fadeCurve, direction } = options || {};
+  assertFinite(durationSeconds, 'durationSeconds');
+  if (!FADE_CURVES.includes(fadeCurve)) {
+    throw new RangeError(`fadeCurve must be one of: ${FADE_CURVES.join(', ')}.`);
+  }
+  if (!['in', 'out'].includes(direction) || typeof regionId !== 'string'
+      || !Number.isInteger(channelCount) || channelCount < 1 || channelCount > 8
+      || durationSeconds <= 0 || startSeconds < 0 || endSeconds <= startSeconds
+      || endSeconds > durationSeconds) {
+    throw new RangeError('Fade direction, region, or requested duration is invalid.');
+  }
+  const normalized = normalizeTimelineFades(fades, durationSeconds, channelCount);
+  const tolerance = 1 / 192_000;
+  const regionFades = normalized.filter(fade => fade.regionId === regionId
+    && Math.abs(fade.startSeconds - startSeconds) <= tolerance
+    && Math.abs(fade.endSeconds - endSeconds) <= tolerance);
+  if (!regionFades.length) {
+    return { fades: normalized, changed: false };
+  }
+  const targetKey = direction === 'in' ? 'fadeInSeconds' : 'fadeOutSeconds';
+  const hasFade = regionFades.some(fade => fade[targetKey] > 0);
+  if (!hasFade) {
+    return { fades: normalized, changed: false };
+  }
+  const updated = normalized.filter(fade => !regionFades.includes(fade));
+  for (const fade of regionFades) {
+    const targetDuration = fade[targetKey];
+    if (targetDuration > 0) {
+      updated.push({ ...fade, fadeCurve });
+    }
+  }
+  return {
+    fades: normalizeTimelineFades(updated, durationSeconds, channelCount),
+    changed: true,
   };
 }
 

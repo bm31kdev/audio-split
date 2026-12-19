@@ -1,11 +1,35 @@
 import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick } from '../timeline-units.mjs';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
 import { drawWaveform } from './waveform-view.js';
 import { updateRegionSelection } from './region-selection.js';
 let timelineFadeDragState = null;
+
+// Generate SVG path for a fade curve.
+// type: 'linear' | 'exponential' | 'equal-power'
+// direction: 'in' (fade in: 0->1) or 'out' (fade out: 1->0)
+// ratio: fade duration as fraction of region (0-1)
+function getFadeCurvePath(type, direction, ratio) {
+  const start = direction === 'in' ? 0 : 100 - ratio * 100;
+  const end = direction === 'in' ? ratio * 100 : 100;
+  const yStart = direction === 'in' ? 94 : 24;
+  const yEnd = direction === 'in' ? 24 : 94;
+  if (type === 'linear') {
+    return `M ${start} ${yStart} L ${end} ${yEnd}`;
+  }
+  // Equal-power (square root): x = t^2 for fade in, x = 1 - (1-t)^2 for fade out
+  // Exponential: steeper curve
+  const ctrl1Ratio = type === 'exponential' ? 0.2 : 0.35;
+  const ctrl2Ratio = type === 'exponential' ? 0.8 : 0.72;
+  const ctrl1X = start + (end - start) * ctrl1Ratio;
+  const ctrl1Y = yStart;
+  const ctrl2X = start + (end - start) * ctrl2Ratio;
+  const ctrl2Y = yEnd;
+  return `M ${start} ${yStart} C ${ctrl1X} ${ctrl1Y} ${ctrl2X} ${ctrl2Y} ${end} ${yEnd}`;
+}
+
 export function setTimelineSelection(name, startSeconds, endSeconds) {
   if (!tracks[name]) return false;
   const selection = endSeconds === null
@@ -121,6 +145,33 @@ export function setTimelineFadeDuration(name, startSeconds, endSeconds, requeste
   return true;
 }
 
+/** Change the fade curve type for a region's fade-in or fade-out. */
+export function updateTimelineFadeCurve(name, startSeconds, endSeconds, fadeCurve, direction) {
+  const source = timelineBaseBuffers.get(name) || tracks[name];
+  if (!source || !['in', 'out'].includes(direction) || !FADE_CURVES.includes(fadeCurve)) return false;
+  const existing = timelineFades.get(name) || [];
+  const regionFades = timelineFadeForSegment(name, { startSeconds, endSeconds });
+  const regionId = regionFades[0]?.regionId;
+  if (!regionId) return false;
+  const result = updateTimelineFadeCurveFn(existing, {
+    durationSeconds: source.duration,
+    channelCount: source.numberOfChannels,
+    regionId,
+    startSeconds,
+    endSeconds,
+    fadeCurve,
+    direction,
+  });
+  if (!result.changed) return false;
+  if (result.fades.length) timelineFades.set(name, result.fades);
+  else timelineFades.delete(name);
+  renderTimelineFadeHandles(name);
+  return true;
+}
+
+// Re-export from timeline-units for internal use
+import { updateTimelineFadeCurve as updateTimelineFadeCurveFn } from '../timeline-units.mjs';
+
 export function setTimelineFadeIn(name, startSeconds, endSeconds, requestedSeconds) {
   return setTimelineFadeDuration(name, startSeconds, endSeconds, requestedSeconds, 'in');
 }
@@ -195,6 +246,26 @@ function bindTimelineFadeHandles(stage, name) {
     else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') nextSeconds = currentSeconds + step;
     else if (event.key === 'Home') nextSeconds = 0;
     else if (event.key === 'End') nextSeconds = endSeconds - startSeconds;
+    else if (event.key === 'c' || event.key === 'C') {
+      // Cycle fade curve type
+      event.preventDefault();
+      event.stopPropagation();
+      const records = timelineFadeForSegment(name, { startSeconds, endSeconds });
+      const currentCurve = records.find(fade =>
+        (direction === 'in' ? fade.fadeInSeconds : fade.fadeOutSeconds) > 0
+      )?.fadeCurve || 'equal-power';
+      const currentIndex = FADE_CURVES.indexOf(currentCurve);
+      const nextCurve = FADE_CURVES[(currentIndex + 1) % FADE_CURVES.length];
+      if (updateTimelineFadeCurve(name, startSeconds, endSeconds, nextCurve, direction)) {
+        markProjectDirty();
+        renderTimelineFadeHandles(name, handle.dataset.fadeKey);
+        status(t('timeline.fadeCurveChanged', {
+          track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+          curve: nextCurve,
+        }));
+      }
+      return;
+    }
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -206,6 +277,61 @@ function bindTimelineFadeHandles(stage, name) {
       track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
       duration: formatTimelineTick(Math.max(0, nextSeconds), 0.01),
     }));
+  });
+  // Context menu for fade curve selection
+  stage.addEventListener('contextmenu', event => {
+    const handle = event.target instanceof Element ? event.target.closest('[data-fade-handle]') : null;
+    if (!handle) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const direction = handle.dataset.fadeDirection;
+    const startSeconds = Number(handle.dataset.fadeStart);
+    const endSeconds = Number(handle.dataset.fadeEnd);
+    const records = timelineFadeForSegment(name, { startSeconds, endSeconds });
+    const currentCurve = records.find(fade =>
+      (direction === 'in' ? fade.fadeInSeconds : fade.fadeOutSeconds) > 0
+    )?.fadeCurve || 'equal-power';
+    const menu = document.createElement('div');
+    menu.className = 'fade-curve-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.style.cssText = `
+      position: fixed; top: ${event.clientY}px; left: ${event.clientX}px;
+      background: #1c2028; border: 1px solid #3c4350; border-radius: 6px;
+      padding: 4px; z-index: 1000; min-width: 160px; box-shadow: 0 4px 16px #0008;
+    `;
+    FADE_CURVES.forEach(curve => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.textContent = curve === 'equal-power' ? 'Equal Power' : curve.charAt(0).toUpperCase() + curve.slice(1);
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', curve === currentCurve);
+      item.style.cssText = `
+        width: 100%; text-align: left; padding: 8px 12px; background: transparent; border: none;
+        color: #e9ebf0; font: 12px Segoe UI, Arial, sans-serif; cursor: pointer; border-radius: 4px;
+      `;
+      if (curve === currentCurve) item.style.background = '#2a2f3a';
+      item.addEventListener('click', () => {
+        if (updateTimelineFadeCurve(name, startSeconds, endSeconds, curve, direction)) {
+          markProjectDirty();
+          renderTimelineFadeHandles(name, handle.dataset.fadeKey);
+          status(t('timeline.fadeCurveChanged', {
+            track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+            curve,
+          }));
+        }
+        document.body.removeChild(menu);
+      });
+      menu.append(item);
+    });
+    const closeMenu = () => {
+      if (menu.parentNode) document.body.removeChild(menu);
+      document.removeEventListener('click', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+    const closeOnEscape = e => { if (e.key === 'Escape') closeMenu(); };
+    document.addEventListener('click', closeMenu, { once: true });
+    document.addEventListener('keydown', closeOnEscape);
+    document.body.append(menu);
   });
 }
 
@@ -241,6 +367,8 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     const records = timelineFadeForSegment(name, segment);
     const fadeInSeconds = Math.max(0, ...records.map(fade => fade.fadeInSeconds));
     const fadeOutSeconds = Math.max(0, ...records.map(fade => fade.fadeOutSeconds));
+    const fadeInCurve = records.find(fade => fade.fadeInSeconds > 0)?.fadeCurve || 'equal-power';
+    const fadeOutCurve = records.find(fade => fade.fadeOutSeconds > 0)?.fadeCurve || 'equal-power';
     const startRatio = segment.startSeconds / buffer.duration;
     const widthRatio = regionDuration / buffer.duration;
     const fadeInRatio = Math.max(0, Math.min(1, fadeInSeconds / regionDuration));
@@ -261,16 +389,13 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     if (fadeInSeconds > 0) {
       const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       curve.classList.add('timeline-fade-in-curve');
-      const fadeEnd = fadeInRatio * 100;
-      curve.setAttribute('d', `M 0 94 C ${fadeEnd * 0.35} 94 ${fadeEnd * 0.72} 24 ${fadeEnd} 24`);
+      curve.setAttribute('d', getFadeCurvePath(fadeInCurve, 'in', fadeInRatio));
       ramp.append(curve);
     }
     if (fadeOutSeconds > 0) {
       const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       curve.classList.add('timeline-fade-out-curve');
-      const fadeStart = 100 - fadeOutRatio * 100;
-      const span = 100 - fadeStart;
-      curve.setAttribute('d', `M ${fadeStart} 24 C ${fadeStart + span * 0.3} 24 ${100 - span * 0.35} 94 100 94`);
+      curve.setAttribute('d', getFadeCurvePath(fadeOutCurve, 'out', fadeOutRatio));
       ramp.append(curve);
     }
     const addHandle = (direction, seconds, ratio) => {

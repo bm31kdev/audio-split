@@ -26,12 +26,13 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial/spatial-a
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration, updateTimelineFadeCurve, FADE_CURVES } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 export { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';
 export { combinedPan, trackHasEffect, disposeTrackNodes, createTrackNodes, createDryTrackNodes, updateTrackEffects, updateSmoothingGraph, schedulePan } from './audio/track-audio.js';
-export { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles } from './audio/timeline-edits.js';
+export { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles, updateTimelineFadeCurve } from './audio/timeline-edits.js';
+export { FADE_CURVES } from './timeline-units.mjs';
 export { getTimelineCutMarkers, clearTimelineCutMarkers, scaleTimelineCutMarkers, addTimelineCutMarker, removeTimelineCutMarker, splitTimelineRegionAtPlayhead, getTimelineSegments, removeTimelineSplit, renderTimelineCutMarkers } from './audio/timeline-cuts.js';
 export { updateRegionSelection } from './audio/region-selection.js';
 export { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './audio/waveform-view.js';
