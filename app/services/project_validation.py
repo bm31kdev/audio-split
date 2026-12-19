@@ -51,7 +51,8 @@ def validate_project_state(payload: dict) -> None:
         channels: set[tuple[str, int]] = set()
         for fade in fades:
             expected = {"regionId", "startSeconds", "endSeconds", "channel", "fadeInSeconds", "fadeOutSeconds"}
-            if not isinstance(fade, dict) or set(fade) != expected:
+            allowed_extra = {"fadeCurve"}
+            if not isinstance(fade, dict) or not expected.issubset(fade.keys()) or not set(fade.keys()).issubset(expected | allowed_extra):
                 raise HTTPException(400, "Project contains invalid timeline fade fields.")
             region_id = fade.get("regionId")
             channel = fade.get("channel")
