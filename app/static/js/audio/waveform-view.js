@@ -155,6 +155,9 @@ export function bindTrackTimelineZoom() {
     area.dataset.wheelPanBound = 'true';
     area.addEventListener('wheel', event => {
       if (event.ctrlKey || area.scrollWidth <= area.clientWidth || getAutomationDragging()) return;
+      const track = area.closest('[data-track]');
+      const name = track?.dataset.track;
+      if (name && timelineSelections.has(name)) return; // Disable horizontal pan when selection exists
       area.scrollLeft += Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
       event.preventDefault();
     }, { passive: false });
