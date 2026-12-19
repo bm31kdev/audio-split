@@ -56,8 +56,8 @@ test('normalizes region fades as independent per-channel seconds-based records',
     { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.25, fadeOutSeconds: 0 },
   ], 8, 2);
   assert.deepEqual(fades, [
-    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.25, fadeOutSeconds: 0 },
-    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 1, fadeInSeconds: 0, fadeOutSeconds: 0.5 },
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 0, fadeInSeconds: 0.25, fadeOutSeconds: 0, fadeCurve: 'equal-power' },
+    { regionId: 'region-a', startSeconds: 1, endSeconds: 4, channel: 1, fadeInSeconds: 0, fadeOutSeconds: 0.5, fadeCurve: 'equal-power' },
   ]);
 });
 
@@ -89,7 +89,7 @@ test('removes a zero-length fade-out without deleting the region fade-in', async
   });
   assert.equal(result.changed, true);
   assert.deepEqual(result.fades, [
-    { regionId: 'region-a', startSeconds: 0, endSeconds: 2, channel: 0, fadeInSeconds: 0.5, fadeOutSeconds: 0 },
+    { regionId: 'region-a', startSeconds: 0, endSeconds: 2, channel: 0, fadeInSeconds: 0.5, fadeOutSeconds: 0, fadeCurve: 'equal-power' },
   ]);
 });
 
