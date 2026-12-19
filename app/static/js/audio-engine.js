@@ -33,6 +33,7 @@ export { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMet
 export { combinedPan, trackHasEffect, disposeTrackNodes, createTrackNodes, createDryTrackNodes, updateTrackEffects, updateSmoothingGraph, schedulePan } from './audio/track-audio.js';
 export { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles, updateTimelineFadeCurve } from './audio/timeline-edits.js';
 export { FADE_CURVES } from './timeline-units.mjs';
+
 export { getTimelineCutMarkers, clearTimelineCutMarkers, scaleTimelineCutMarkers, addTimelineCutMarker, removeTimelineCutMarker, splitTimelineRegionAtPlayhead, getTimelineSegments, removeTimelineSplit, renderTimelineCutMarkers } from './audio/timeline-cuts.js';
 export { updateRegionSelection } from './audio/region-selection.js';
 export { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './audio/waveform-view.js';
@@ -46,7 +47,7 @@ import { updateRegionSelection } from './audio/region-selection.js';
 import { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './audio/waveform-view.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints } from './audio/automation-model.js';
 import { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
-import { timelineSelections } from './audio/timeline-state.js';
+import { timelineSelections, timelineFades } from './audio/timeline-state.js';
 // Small DOM helper kept in the entry module so the UI code stays readable.
 export const $ = (sel) => document.querySelector(sel);
 export const tracks = {};
@@ -346,6 +347,52 @@ export function effectTailSeconds() {
   }
   return tail;
 }
+
+/**
+ * Calculate fade curve progress based on curve type.
+ * @param {number} progress - Progress from 0 to 1
+ * @param {string} curveType - 'linear', 'exponential', or 'equal-power'
+ * @returns {number} Gain value
+ */
+export function getFadeCurveProgress(progress, curveType) {
+  const clamped = Math.max(0, Math.min(1, progress));
+  if (curveType === 'linear') return clamped;
+  if (curveType === 'exponential') return Math.pow(clamped, 2);
+  // equal-power (default)
+  return Math.sqrt(clamped);
+}
+
+/**
+ * Get the fade envelope value at a specific time for a track.
+ * Returns a value between 0 and 1 representing the fade gain.
+ * @param {Array} fades - Array of fade objects from timelineFades
+ * @param {number} time - Time in seconds
+ * @returns {number} Gain value between 0 and 1
+ */
+export function getFadeEnvelopeAt(fades, time) {
+  if (!fades || !fades.length) return 1;
+  let gain = 1;
+  for (const fade of fades) {
+    const regionStart = fade.startSeconds;
+    const regionEnd = fade.endSeconds;
+    if (time < regionStart || time > regionEnd) continue;
+    const regionDuration = regionEnd - regionStart;
+    const fadeIn = fade.fadeInSeconds || 0;
+    const fadeOut = fade.fadeOutSeconds || 0;
+    const fadeInCurve = fade.fadeCurve || 'equal-power';
+    const fadeOutCurve = fade.fadeCurve || 'equal-power';
+    let gainAtTime = 1;
+    if (fadeIn > 0 && time < regionStart + fadeIn) {
+      const progress = (time - regionStart) / fadeIn;
+      gainAtTime = getFadeCurveProgress(progress, fadeInCurve);
+    } else if (fadeOut > 0 && time > regionEnd - fadeOut) {
+      const progress = (regionEnd - time) / fadeOut;
+      gainAtTime = getFadeCurveProgress(progress, fadeOutCurve);
+    }
+    gain = Math.min(gain, gainAtTime);
+  }
+  return gain;
+}
 export function animatePlayheads() {
   if (!playing || !audioCtx) { playheadFrame = undefined; updatePlayheads(); return; }
   if (paused) { playheadFrame = undefined; updatePlayheads(playheadOffset); return; }
@@ -356,7 +403,9 @@ export function animatePlayheads() {
     for (const [name, nodes] of liveNodes) {
       const offset = Math.max(0, audioCtx.currentTime - playStartedAt);
       const config = settings(name, offset);
-      nodes.gain.gain.setTargetAtTime(config.muted ? 0 : config.volume, audioCtx.currentTime, 0.018);
+      // Apply fade envelope if present
+      const fadeGain = getFadeEnvelopeAt(timelineFades.get(name) || [], offset);
+      nodes.gain.gain.setTargetAtTime(config.muted ? 0 : config.volume * fadeGain, audioCtx.currentTime, 0.018);
       if (nodes.effects.ducking) updateVoiceDucking(nodes.effects.ducking, voiceLevel, config.effects.ducking, audioCtx, true);
       if (nodes.effects.deEsser) updateDeEsser(nodes.effects.deEsser, config.effects.deEsser, audioCtx, true);
       if (nodes.effects.gate) updateNoiseGate(nodes.effects.gate, config.effects.gate, audioCtx, true);

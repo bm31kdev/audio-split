@@ -423,3 +423,19 @@ export function trimTimelineRegion(startSeconds, endSeconds, leftTrimSeconds = 0
   return createTimelineSelection(trimmedStart, trimmedEnd);
 }
 
+
+
+/**
+ * Calculate fade curve progress based on curve type.
+ * @param {number} progress - Progress from 0 to 1
+ * @param {string} curveType - 'linear', 'exponential', or 'equal-power'
+ * @returns {number} Gain value
+ */
+function getFadeCurveProgress(progress, curveType) {
+  const clamped = Math.max(0, Math.min(1, progress));
+  if (curveType === 'linear') return clamped;
+  if (curveType === 'exponential') return Math.pow(clamped, 2);
+  // equal-power (default)
+  return Math.sqrt(clamped);
+}
+

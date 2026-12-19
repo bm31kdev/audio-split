@@ -1,4 +1,4 @@
-import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo } from '../audio-engine.js';
+import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes, getFadeEnvelopeAt } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades } from './timeline-state.js';
@@ -212,6 +212,13 @@ function bindTimelineFadeHandles(stage, name) {
     const key = drag.direction === 'out' ? 'fadeOutSeconds' : 'fadeInSeconds';
     drag.currentSeconds = Math.max(0, ...timelineFadeForSegment(name, drag).map(fade => fade[key]));
     drag.changed = true;
+    // Real-time fade preview during drag
+    if (playing && audioCtx && liveNodes.has(name)) {
+      const nodes = liveNodes.get(name);
+      const offset = Math.max(0, audioCtx.currentTime - playStartedAt);
+      const gain = getFadeEnvelopeAt(timelineFades.get(name) || [], offset);
+      nodes.gain.gain.setTargetAtTime(gain, audioCtx.currentTime, 0.005);
+    }
   });
   const finishDrag = (event, cancelled = false) => {
     const drag = timelineFadeDragState;
