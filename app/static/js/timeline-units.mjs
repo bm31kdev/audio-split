@@ -439,3 +439,131 @@ function getFadeCurveProgress(progress, curveType) {
   return Math.sqrt(clamped);
 }
 
+export const CROSSFADE_CURVES = Object.freeze(['linear', 'exponential', 'equal-power']);
+
+/**
+ * Normalize and validate crossfade data.
+ * @param {Array} crossfades - Array of crossfade objects
+ * @param {number} durationSeconds - Total duration in seconds
+ * @returns {Array} Normalized crossfades
+ */
+export function normalizeTimelineCrossfades(crossfades, durationSeconds) {
+  assertFinite(durationSeconds, 'durationSeconds');
+  if (durationSeconds <= 0 || !Array.isArray(crossfades) || crossfades.length > 10_000) {
+    throw new RangeError('A positive duration and a bounded crossfade list are required.');
+  }
+  const seen = new Set();
+  const normalized = crossfades.map((crossfade) => {
+    if (!crossfade || typeof crossfade !== 'object') {
+      throw new TypeError('A crossfade must be an object.');
+    }
+    const requiredKeys = ['regionIdA', 'regionIdB', 'durationSeconds', 'curve'];
+    const hasRequired = requiredKeys.every(k => k in crossfade);
+    const allowedExtra = ['position'];
+    const hasOnlyAllowed = Object.keys(crossfade).every(k => requiredKeys.includes(k) || allowedExtra.includes(k));
+    if (!hasRequired || !hasOnlyAllowed) {
+      throw new TypeError('A crossfade must contain regionIdA, regionIdB, durationSeconds, and curve.');
+    }
+    const { regionIdA, regionIdB, durationSeconds: dur, curve, position } = crossfade;
+    if (typeof regionIdA !== 'string' || typeof regionIdB !== 'string') {
+      throw new TypeError('regionIdA and regionIdB must be strings.');
+    }
+    if (regionIdA === regionIdB) {
+      throw new RangeError('A crossfade must connect two different regions.');
+    }
+    if (typeof dur !== 'number' || !Number.isFinite(dur) || dur < 0) {
+      throw new RangeError('durationSeconds must be a finite non-negative number.');
+    }
+    if (!CROSSFADE_CURVES.includes(curve)) {
+      throw new RangeError(`curve must be one of: ${CROSSFADE_CURVES.join(', ')}.`);
+    }
+    if (position !== undefined && (typeof position !== 'number' || !Number.isFinite(position) || position < 0 || position > 1)) {
+      throw new RangeError('position must be a finite number between 0 and 1.');
+    }
+    const key = `${regionIdA}|${regionIdB}`;
+    if (seen.has(key)) {
+      throw new RangeError('A crossfade between the same two regions already exists.');
+    }
+    seen.add(key);
+    return { regionIdA, regionIdB, durationSeconds: dur, curve, position: position ?? 0.5 };
+  });
+  return normalized;
+}
+
+/**
+ * Create a new crossfade between two regions.
+ * @param {Object} options - Crossfade options
+ * @returns {Object} The created crossfade object
+ */
+export function createTimelineCrossfade({ regionIdA, regionIdB, durationSeconds, curve = 'equal-power', position = 0.5 }) {
+  const normalized = normalizeTimelineCrossfades([{ regionIdA, regionIdB, durationSeconds, curve, position }], Infinity);
+  return normalized[0];
+}
+
+/**
+ * Update an existing crossfade's duration or curve.
+ * @param {Array} crossfades - Current crossfade array
+ * @param {Object} options - Update options
+ * @returns {Object} Result with updated crossfades and changed flag
+ */
+export function updateTimelineCrossfade(crossfades, options) {
+  const { regionIdA, regionIdB, durationSeconds, curve, position } = options || {};
+  if (!crossfades?.length) return { crossfades: [], changed: false };
+  
+  const index = crossfades.findIndex(cf => 
+    (cf.regionIdA === regionIdA && cf.regionIdB === regionIdB) ||
+    (cf.regionIdA === regionIdB && cf.regionIdB === regionIdA)
+  );
+  if (index < 0) return { crossfades, changed: false };
+  
+  const current = crossfades[index];
+  const updated = { ...current };
+  let changed = false;
+  
+  if (durationSeconds !== undefined) {
+    if (typeof durationSeconds !== 'number' || durationSeconds < 0) {
+      throw new RangeError('durationSeconds must be a non-negative number.');
+    }
+    updated.durationSeconds = durationSeconds;
+    changed = true;
+  }
+  if (curve !== undefined) {
+    if (!CROSSFADE_CURVES.includes(curve)) {
+      throw new RangeError(`curve must be one of: ${CROSSFADE_CURVES.join(', ')}.`);
+    }
+    updated.curve = curve;
+    changed = true;
+  }
+  if (position !== undefined) {
+    if (typeof position !== 'number' || position < 0 || position > 1) {
+      throw new RangeError('position must be between 0 and 1.');
+    }
+    updated.position = position;
+    changed = true;
+  }
+  
+  const updatedCrossfades = [...crossfades];
+  updatedCrossfades[index] = updated;
+  return { crossfades: updatedCrossfades, changed };
+}
+
+/**
+ * Remove a crossfade between two regions.
+ * @param {Array} crossfades - Current crossfade array
+ * @param {string} regionIdA - First region ID
+ * @param {string} regionIdB - Second region ID
+ * @returns {Object} Result with updated crossfades and changed flag
+ */
+export function removeTimelineCrossfade(crossfades, regionIdA, regionIdB) {
+  if (!crossfades?.length) return { crossfades, changed: false };
+  
+  const index = crossfades.findIndex(cf => 
+    (cf.regionIdA === regionIdA && cf.regionIdB === regionIdB) ||
+    (cf.regionIdA === regionIdB && cf.regionIdB === regionIdA)
+  );
+  if (index < 0) return { crossfades, changed: false };
+  
+  const updated = crossfades.filter((_, i) => i !== index);
+  return { crossfades: updated, changed: true };
+}
+

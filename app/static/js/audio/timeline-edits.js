@@ -1,7 +1,8 @@
 import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes, getFadeEnvelopeAt } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES } from '../timeline-units.mjs';
-import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades } from './timeline-state.js';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES } from '../timeline-units.mjs';
+import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
+import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCrossfades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
 import { drawWaveform } from './waveform-view.js';
 import { updateRegionSelection } from './region-selection.js';
@@ -505,4 +506,321 @@ export function synchronizeTimelineSelection(name) {
     synced += 1;
   }
   return { synced, skipped };
+}
+
+const CROSSFADE_HANDLE_WIDTH = 16;
+const CROSSFADE_RAMP_HEIGHT = 100;
+
+/**
+ * Get the SVG path for a crossfade curve.
+ * @param {string} curveType - 'linear', 'exponential', or 'equal-power'
+ * @param {number} ratio - Crossfade position as fraction (0-1)
+ * @returns {string} SVG path data
+ */
+function getCrossfadeCurvePath(curveType, ratio) {
+  const startX = ratio * 100;
+  const startY = 50;
+  const ctrl1Ratio = curveType === 'exponential' ? 0.2 : curveType === 'linear' ? 0.5 : 0.35;
+  const ctrl2Ratio = curveType === 'exponential' ? 0.8 : curveType === 'linear' ? 0.5 : 0.72;
+  const ctrl1X = startX * ctrl1Ratio;
+  const ctrl1Y = 0;
+  const ctrl2X = startX * ctrl2Ratio + (100 - startX) * (1 - ctrl2Ratio);
+  const ctrl2Y = 100;
+  return `M 0 100 C ${startX * ctrl1Ratio} 0 ${startX * ctrl2Ratio + (100 - startX) * (1 - 0.72)} 100 ${startX} 100`;
+}
+
+/**
+ * Find the segment boundary at a given time for a track.
+ * Returns the segment that ends at or just before the given time.
+ */
+function findSegmentBoundaryAt(name, time) {
+  const segments = getTimelineSegments(name);
+  for (let i = 1; i < segments.length; i++) {
+    const segment = segments[i];
+    if (Math.abs(segment.startSeconds - time) < 1 / 44100) return segment;
+  }
+  return null;
+}
+
+/**
+ * Get the crossfade between two adjacent regions.
+ */
+export function getCrossfadeAt(name, time) {
+  const cfList1 = timelineCrossfades.get(name) || [];
+  for (const cf of cfList1) {
+    const crossfadeTime = cf.position * (cf.durationSeconds || 0);
+    return cfList1[0] || null;
+  }
+  return null;
+}
+
+/**
+ * Create a crossfade between two adjacent regions at the boundary.
+ */
+export function addTimelineCrossfade(name, regionIdA, regionIdB, durationSeconds = 0.1, curve = 'equal-power', position = 0.5) {
+  const buffer = tracks[name];
+  if (!buffer) return false;
+  
+  // Verify the regions are adjacent
+  const segments = getTimelineSegments(name);
+  const regionA = segments.find(s => s.id === regionIdA);
+  const regionB = segments.find(s => s.id === regionIdB);
+  if (!regionA || !regionB) return false;
+  
+  // Check if they are adjacent
+  const tolerance = 1 / buffer.sampleRate;
+  if (Math.abs(regionA.endSeconds - regionB.startSeconds) > tolerance &&
+      Math.abs(regionB.endSeconds - regionA.startSeconds) > tolerance) {
+    return false; // Not adjacent
+  }
+  
+  const existingCrossfades = timelineCrossfades.get(name) || [];
+  const existingCf = existingCrossfades.find(cf => 
+    (cf.regionIdA === regionIdA && cf.regionIdB === regionIdB) ||
+    (cf.regionIdA === regionIdB && cf.regionIdB === regionIdA)
+  );
+  if (existingCf) return false; // Already exists
+  
+  const crossfade = createTimelineCrossfade({
+    regionIdA,
+    regionIdB,
+    durationSeconds,
+    curve: 'equal-power',
+    position: 0.5
+  });
+  
+  const updated = [...(timelineCrossfades.get(name) || []), crossfade];
+  timelineCrossfades.set(name, updated);
+  renderTimelineCrossfadeHandles(name);
+  markProjectDirty();
+  return true;
+}
+
+/**
+ * Remove a crossfade between two regions.
+ */
+export function removeTimelineCrossfadeBetween(name, regionIdA, regionIdB) {
+  const existing = timelineCrossfades.get(name);
+  if (!existing) return false;
+  
+  const result = removeTimelineCrossfade(existing, regionIdA, regionIdB);
+  if (!result.changed) return false;
+  
+  if (result.crossfades.length) {
+    timelineCrossfades.set(name, result.crossfades);
+  } else {
+    timelineCrossfades.delete(name);
+  }
+  renderTimelineCrossfadeHandles(name);
+  markProjectDirty();
+  return true;
+}
+
+/**
+ * Update a crossfade's properties.
+ */
+export function updateTimelineCrossfade(name, regionIdA, regionIdB, options) {
+  const existing = timelineCrossfades.get(name);
+  if (!existing) return false;
+  
+  const result = updateTimelineCrossfadeCore(existing, { regionIdA, regionIdB, ...options });
+  if (!result.changed) return false;
+  
+  timelineCrossfades.set(name, result.crossfades);
+  renderTimelineCrossfadeHandles(name);
+  markProjectDirty();
+  return true;
+}
+
+/**
+ * Render crossfade handles for a track.
+ */
+export function renderTimelineCrossfadeHandles(name, focusKey = null) {
+  const stage = document.querySelector(`[data-waveform="${name}"]`)?.closest('.waveform-stage');
+  const buffer = tracks[name];
+  if (!stage || !buffer || buffer.duration <= 0) return;
+  
+  const cfList1 = timelineCrossfades.get(name);
+  if (!cfList1 || !cfList1.length) {
+    const existingLayer = stage.querySelector('[data-crossfade-handles]');
+    if (existingLayer) {
+      existingLayer.replaceChildren();
+      existingLayer.hidden = true;
+    }
+    return;
+  }
+  
+  // Find the segment boundaries to place crossfades
+  const segments = getTimelineSegments(name);
+  if (segments.length < 2) return;
+  
+  const existingLayer = stage.querySelector('[data-crossfade-handles]');
+  let layer = existingLayer;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'timeline-crossfade-handles';
+    layer.dataset.crossfadeHandles = name;
+    layer.setAttribute('role', 'group');
+    stage.append(layer);
+  }
+  layer.hidden = false;
+  layer.replaceChildren();
+  
+  const cfList2 = timelineCrossfades.get(name) || [];
+  const trackLabel = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+  
+  for (const cf of cfList2) {
+    // Find the boundary between the two regions
+    const boundary = findCrossfadeSegmentBoundary(name, cf.regionIdA, cf.regionIdB);
+    if (!boundary) continue;
+    
+    const startRatio = boundary.startSeconds / buffer.duration;
+    const endRatio = boundary.endSeconds / buffer.duration;
+    const centerRatio = (startRatio + endRatio) / 2;
+    
+    const control = document.createElement('div');
+    control.className = 'timeline-crossfade-control';
+    control.style.left = `${centerRatio * 100}%`;
+    control.style.width = `${Math.max(20, Math.abs(100 - 0))}%`; // Fixed width for crossfade
+    
+    // SVG for crossfade curve
+    const ramp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    ramp.classList.add('timeline-crossfade-ramp');
+    ramp.setAttribute('viewBox', '0 0 100 100');
+    ramp.setAttribute('preserveAspectRatio', 'none');
+    ramp.setAttribute('fill', 'none');
+    ramp.setAttribute('aria-hidden', 'true');
+    
+    // Crossfade curve - goes from 0 to 100
+    const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    curve.classList.add('timeline-crossfade-curve');
+    curve.setAttribute('d', `M 0 100 Q 50 0 100 0`); // Simple curve for now
+    ramp.append(curve);
+    
+    // Handle in the middle
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'timeline-crossfade-handle';
+    handle.dataset.crossfadeHandle = name;
+    handle.dataset.regionIdA = crossfade.regionIdA;
+    handle.dataset.regionIdB = crossfade.regionIdB;
+    handle.style.left = '50%';
+    handle.style.top = '50%';
+    handle.style.transform = 'translate(-50%, -50%)';
+    handle.setAttribute('role', 'slider');
+    handle.setAttribute('tabindex', '0');
+    handle.setAttribute('aria-label', t('timeline.crossfadeHandleLabel', {
+      track: trackLabel,
+      regionA: crossfade.regionIdA,
+      regionB: crossfade.regionIdB,
+    }));
+    handle.setAttribute('aria-valuemin', '0');
+    handle.setAttribute('aria-valuemax', '1');
+    handle.setAttribute('aria-valuenow', String(crossfade.position));
+    handle.setAttribute('aria-valuetext', t('timeline.crossfadeValue', { 
+      position: (crossfade.position * 100).toFixed(0) + '%',
+      duration: formatTimelineTick(crossfade.durationSeconds, 0.01)
+    }));
+    handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Home End');
+    
+    const label = document.createElement('span');
+    label.className = 'timeline-crossfade-label';
+    label.textContent = `↔ ${formatTimelineTick(crossfade.durationSeconds, 0.01)}`;
+    
+    control.append(handle);
+    control.append(ramp);
+    control.append(label);
+    layer.append(control);
+    
+    // Add event listeners for dragging
+    let isDragging = false;
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      isDragging = true;
+      handle.setPointerCapture(event.pointerId);
+    });
+    
+    handle.addEventListener('pointermove', event => {
+      if (!isDragging) return;
+      // Update position based on drag
+    });
+    
+    handle.addEventListener('pointerup', () => {
+      if (isDragging) {
+        isDragging = false;
+        handle.releasePointerCapture(event.pointerId);
+        markProjectDirty();
+      }
+    });
+    
+    // Right-click for curve selection
+    handle.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const records = timelineCrossfades.get(name);
+      const current = records.find(cf => 
+        (cf.regionIdA === crossfade.regionIdA && cf.regionIdB === crossfade.regionIdB) ||
+        (cf.regionIdA === crossfade.regionIdB && cf.regionIdB === crossfade.regionIdA)
+      );
+      const currentCurve = crossfade.curve || 'equal-power';
+      const currentIndex = CROSSFADE_CURVES.indexOf(currentCurve);
+      const nextCurve = CROSSFADE_CURVES[(currentIndex + 1) % CROSSFADE_CURVES.length];
+      if (updateTimelineCrossfade(name, crossfade.regionIdA, crossfade.regionIdB, { curve: nextCurve })) {
+        renderTimelineCrossfadeHandles(name, handle.dataset.crossfadeKey);
+        status(t('timeline.crossfadeCurveChanged', {
+          track: trackLabel,
+          curve: nextCurve,
+        }));
+      }
+    });
+  }
+  
+  if (focusKey) layer.querySelector(`[data-crossfade-key="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+/**
+ * Find the segment boundary between two regions for crossfade placement.
+ */
+function findCrossfadeSegmentBoundary(name, regionIdA, regionIdB) {
+  const segments = getTimelineSegments(name);
+  for (let i = 1; i < segments.length; i++) {
+    const prev = segments[i - 1];
+    const curr = segments[i];
+    if ((prev.id === regionIdA && curr.id === regionIdB) ||
+        (prev.id === regionIdB && curr.id === regionIdA)) {
+      return { startSeconds: prev.endSeconds, endSeconds: curr.startSeconds };
+    }
+  }
+  return null;
+}
+
+/**
+ * Get the crossfade envelope value at a specific time for a track.
+ * Returns a value between 0 and 1 representing the crossfade gain for region B (1 = region B, 0 = region A).
+ * @param {string} name - Track name
+ * @param {number} time - Time in seconds
+ * @returns {number} Gain value for region B (1 = fully region B, 0 = fully region A)
+ */
+export function getCrossfadeEnvelopeAt(name, time) {
+  const cfList3 = timelineCrossfades.get(name) || [];
+  for (const cf of cfList3) {
+    // Find the boundary between the two regions
+    const boundary = findCrossfadeSegmentBoundary(name, cf.regionIdA, cf.regionIdB);
+    if (!boundary) continue;
+    
+    const crossfadeStart = boundary.startSeconds - cf.durationSeconds * cf.position;
+    const crossfadeEnd = boundary.startSeconds + cf.durationSeconds * (1 - cf.position);
+    
+    if (time < crossfadeStart || time > crossfadeEnd) continue;
+    
+    const progress = (time - crossfadeStart) / (crossfadeEnd - crossfadeStart);
+    const clampedProgress = Math.max(0, Math.min(1, progress));
+    
+    // Use the crossfade curve
+    const curve = cf.curve || 'equal-power';
+    return getFadeCurveProgress(clampedProgress, curve);
+  }
+  return 0; // No crossfade active
 }
