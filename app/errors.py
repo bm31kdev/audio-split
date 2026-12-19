@@ -146,11 +146,14 @@ async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JS
         return error_response(request, exc, exc.__cause__)
     status = exc.status_code
     code = CODE_BY_STATUS.get(status, ErrorCode.UNEXPECTED if status >= 500 else ErrorCode.INVALID_REQUEST)
-    # Legacy validation text is useful in the local journal. Only curated
-    # bilingual messages are sent to the browser, avoiding stray paths.
+    # For validation errors (400), return the specific detail to the client.
+    # For other errors, use curated bilingual messages to avoid leaking paths.
     messages = None
     if status == 413:
         messages = ("Le fichier ou les réglages dépassent la taille autorisée.", "The file or settings exceed the size limit.")
+    elif status == 400 and exc.detail:
+        # Return the specific validation error to the client for debugging.
+        messages = (str(exc.detail), str(exc.detail))
     error = StudioError(code, status=status, messages=messages, technical=str(exc.detail), headers=exc.headers)
     return error_response(request, error, exc.__cause__, log=status != 404 or request.method != "GET")
 
@@ -158,7 +161,9 @@ async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JS
 async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     # Validation objects can include a complete copy of the submitted payload.
     technical = ", ".join(str(item["type"]) for item in exc.errors())
-    return error_response(request, StudioError(ErrorCode.INVALID_REQUEST, status=422, technical=technical))
+    # Return the specific validation errors to the client.
+    detail = "; ".join(f"{'.'.join(str(loc) for loc in item['loc'])}: {item['msg']}" for item in exc.errors())
+    return error_response(request, StudioError(ErrorCode.INVALID_REQUEST, status=422, messages=(detail, detail), technical=technical))
 
 
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
