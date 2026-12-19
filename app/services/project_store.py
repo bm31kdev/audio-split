@@ -17,11 +17,11 @@ from ..errors import ErrorCode, StudioError
 from .separation_engines import normalize_engine
 from .project_validation import (
     safe_id,
-    strip_transient_automation_fields,
+    strip_transient_automation_fields,  # noqa: F401 (re-exported)
     validate_folder_manifest,
-    validate_mix_transform,
+    validate_mix_transform,  # noqa: F401 (re-exported)
     validate_project_manifest,
-    validate_project_state,
+    validate_project_state,  # noqa: F401 (re-exported)
 )
 
 _MANIFEST_LOCK = threading.RLock()

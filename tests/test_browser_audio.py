@@ -2,7 +2,6 @@ import re
 import wave
 import pytest
 from playwright.sync_api import expect
-from app import main
 from app.api.routes import separation as separation_routes
 
 pytestmark = pytest.mark.browser
