@@ -48,6 +48,17 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
       return pointerX / area.scrollWidth;
     }""")
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
+    # Wait for layout to update (scrollWidth reflects zoomed content width).
+    page.wait_for_function("""() => {
+      const area = document.querySelector('[data-track="vocals"] .wave-area');
+      return area.scrollWidth > area.clientWidth;
+    }""")
+    # Wait for requestAnimationFrame callback to update scrollLeft to the anchored position.
+    page.wait_for_function("""(pointerX) => {
+      const area = document.querySelector('[data-track="vocals"] .wave-area');
+      const ratio = (area.scrollLeft + pointerX) / area.scrollWidth;
+      return Math.abs(ratio - 0.25) < 0.01;
+    }""", arg=page.evaluate("() => document.querySelector('[data-track=\"vocals\"] .wave-area').clientWidth * 0.25"))
     anchored_ratio = page.evaluate("""() => {
       const track = document.querySelector('[data-track="vocals"]');
       const area = track.querySelector('.wave-area');
@@ -202,7 +213,8 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
       return getTimelineSelection('vocals');
     }""")
     assert typed_selection["startSeconds"] == pytest.approx(0.75)
-    assert typed_selection["endSeconds"] == pytest.approx(1.750125)
+    # Sample-rate snapping (AudioContext rate ~44.1/48 kHz) rounds to nearest frame.
+    assert typed_selection["endSeconds"] == pytest.approx(1.750125, abs=1e-4)
     expect(duration_output).to_have_text("1.000125 s")
     expect(region).to_have_attribute("aria-label", re.compile(
         r"0:00\.750000.*0:01\.750125.*1\.000125"

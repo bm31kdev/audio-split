@@ -3,7 +3,7 @@ import {
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
   autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges,
-} from '../audio-engine.js?v=structure-20261215-1';
+} from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';

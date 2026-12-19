@@ -1,4 +1,4 @@
-import { $, tracks, effectsByTrack, automationByTrack, clearTimelineCutMarkers, stop } from '../audio-engine.js?v=structure-20261215-1';
+import { $, tracks, effectsByTrack, automationByTrack, clearTimelineCutMarkers, stop } from '../audio-engine.js';
 import { setSmoothingOptions } from './smoothing-state.js';
 
 export function createMixerReset({ state, deps }) {

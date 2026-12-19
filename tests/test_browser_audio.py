@@ -1,4 +1,5 @@
 import re
+import wave
 import pytest
 from playwright.sync_api import expect
 from app import main
@@ -37,6 +38,8 @@ def test_curve_endpoints_can_be_dragged_and_deleted_without_moving_playhead(chec
     expect(page.locator("#musicAnalysisModal")).to_be_hidden()
     canvas = page.locator('[data-waveform="vocals"]')
     expect(canvas).to_be_visible()
+    canvas.scroll_into_view_if_needed()
+    page.evaluate("window.scrollTo(0, 0)")
     rect = canvas.bounding_box()
     assert rect
     left, top, width, graph_height = rect["x"], rect["y"], rect["width"], rect["height"] - 20
@@ -105,7 +108,7 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
     page.locator("#separateButton").click()
     page.locator("#acceptAnalysisButton").click(timeout=15_000)
     expect(page.locator('[data-waveform="vocals"]')).to_be_visible()
-    fade_layer = page.locator('[data-fade-in-handles="vocals"]')
+    fade_layer = page.locator('[data-fade-handles="vocals"]')
     expect(fade_layer).to_be_hidden()
     playhead_bounds = page.evaluate("""() => {
       const playhead = document.querySelector('[data-playhead="vocals"]');
@@ -131,7 +134,7 @@ def test_non_ripple_delete_silences_only_selected_region_and_keeps_track_positio
       };
       engine.setTimelineSelection('vocals', 0.5, 1.5);
     }""")
-    fade_handle = page.locator('[data-fade-in-handle="vocals"]').first
+    fade_handle = page.locator('[data-fade-handle="vocals"][data-fade-direction="in"]').first
     expect(fade_handle).to_be_visible()
     expect(fade_handle).to_have_attribute("role", "slider")
     fade_handle.press("ArrowRight")

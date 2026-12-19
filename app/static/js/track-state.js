@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation } from './audio-engine.js?v=structure-20261215-1';
+import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
@@ -136,19 +136,19 @@ export function renderTracks(names, savedControls = {}) {
           <div class="automation-lanes" data-automation-lanes="${name}"></div>
           <span class="automation-time" data-automation-time="${name}">0:00</span>
           <div class="timeline-zoom-controls" role="group" aria-label="${t('timeline.zoomControls')}">
-            <button type="button" class="timeline-zoom-button" data-timeline-zoom-out="${name}" aria-label="${t('timeline.zoomOut')}" title="${t('timeline.zoomOut')}">${lucideIcon('minus', { size: 13 })}</button>
-            <button type="button" class="timeline-zoom-button" data-timeline-zoom-in="${name}" aria-label="${t('timeline.zoomIn')}" title="${t('timeline.zoomIn')}">${lucideIcon('plus', { size: 13 })}</button>
+            <button type="button" class="audio-button timeline-zoom-button" data-button-size="tiny-icon" data-timeline-zoom-out="${name}" aria-label="${t('timeline.zoomOut')}" title="${t('timeline.zoomOut')}">${lucideIcon('minus', { size: 13 })}</button>
+            <button type="button" class="audio-button timeline-zoom-button" data-button-size="tiny-icon" data-timeline-zoom-in="${name}" aria-label="${t('timeline.zoomIn')}" title="${t('timeline.zoomIn')}">${lucideIcon('plus', { size: 13 })}</button>
           </div>
-          <button type="button" class="remove-point" data-automation-remove="${name}" title="${t('automation.remove')}" aria-label="${t('automation.remove')}">${lucideIcon('x', { size: 13 })}</button>
+          <button type="button" class="audio-button remove-point" data-button-size="tiny-icon" data-automation-remove="${name}" title="${t('automation.remove')}" aria-label="${t('automation.remove')}">${lucideIcon('x', { size: 13 })}</button>
         </div>
         <div class="automation-selection-row">
           <div class="timeline-selection-actions" role="group" aria-label="${t('timeline.selectionActions')}">
-            <button type="button" data-selection-all="${name}" aria-label="${t('timeline.selectAll', { track: trackTitle })}" title="${t('timeline.selectAll', { track: trackTitle })}">${t('timeline.selectAllShort')}</button>
-            <button type="button" data-selection-clear="${name}" aria-label="${t('timeline.clearSelection', { track: trackTitle })}" title="${t('timeline.clearSelection', { track: trackTitle })}">${t('timeline.clearSelectionShort')}</button>
-            <button type="button" data-selection-sync="${name}" aria-label="${t('timeline.syncSelection')}" title="${t('timeline.syncSelectionShort')}" disabled>${t('timeline.syncSelectionShort')}</button>
-            <button type="button" data-selection-silence="${name}" aria-label="${t('timeline.silenceSelectionTitle')}" title="${t('timeline.silenceSelectionTitle')}" disabled>${t('timeline.silenceSelectionShort')}</button>
-            <button type="button" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button>
-            <button type="button" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-selection-all="${name}" aria-label="${t('timeline.selectAll', { track: trackTitle })}" title="${t('timeline.selectAll', { track: trackTitle })}">${t('timeline.selectAllShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-selection-clear="${name}" aria-label="${t('timeline.clearSelection', { track: trackTitle })}" title="${t('timeline.clearSelection', { track: trackTitle })}">${t('timeline.clearSelectionShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-selection-sync="${name}" aria-label="${t('timeline.syncSelection')}" title="${t('timeline.syncSelectionShort')}" disabled>${t('timeline.syncSelectionShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-selection-silence="${name}" aria-label="${t('timeline.silenceSelectionTitle')}" title="${t('timeline.silenceSelectionTitle')}" disabled>${t('timeline.silenceSelectionShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button>
           </div>
           <div class="timeline-selection-time-controls" data-selection-time-controls="${name}" role="group" aria-label="${t('timeline.selectionTimes')}" hidden>
             <label><span>${t('timeline.selectionStartShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="start" aria-label="${t('timeline.selectionStartTime')}" required></label>

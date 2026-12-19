@@ -89,7 +89,7 @@
 .timeline-zoom-button:hover:not(:disabled) { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-zoom-button:disabled { opacity: .38; cursor: default; }
 .timeline-selection-actions { display: flex; min-width: 0; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 4px; }
-.automation-tools .timeline-selection-actions button.audio-button { height: 25px; min-height: 25px; padding: 0 7px; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; line-height: 1; }
+.automation-tools .timeline-selection-actions button.audio-button { height: 26px; min-height: 26px; padding: 0 7px; color: #aeb4c0; background: #181a21; border: 1px solid #343945; border-radius: 999px; cursor: pointer; font: 9px Consolas, 'Courier New', monospace; line-height: 1; }
 .timeline-selection-actions button:hover { color: var(--lime); border-color: #596c38; background: #202816; }
 .timeline-selection-actions button:disabled { opacity: .42; cursor: not-allowed; }
 .timeline-cut-markers { position: absolute; z-index: 9; inset: 0 0 38px; pointer-events: none; }
@@ -100,7 +100,7 @@
 .automation-lanes { display: flex; min-width: 0; flex: 1; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
 .automation-lanes::-webkit-scrollbar { display: none; }
 .automation-time { flex: 0 0 auto; color: var(--text); }
-.automation-tools button.audio-button.automation-lane { min-height: 25px; flex: 0 0 auto; padding: 0 8px; color: #aeb4c0; background: #181a21; border-color: #343945; border-radius: 999px; font: 9px Consolas, 'Courier New', monospace; }
+.automation-tools button.audio-button.automation-lane { min-height: 26px; flex: 0 0 auto; padding: 0 8px; color: #aeb4c0; background: #181a21; border-color: #343945; border-radius: 999px; font: 9px Consolas, 'Courier New', monospace; }
 .automation-tools button.audio-button.automation-lane:hover:not(:disabled) { color: var(--lime); background: #202816; border-color: #596c38; transform: none; }
 .automation-tools button.audio-button.automation-lane.active { color: #171b0f; background: var(--lime); border-color: var(--lime); }
 .track-quick-controls { display: flex; align-items: center; gap: 5px; padding-left: 9px; border-left: 1px solid #343943; }

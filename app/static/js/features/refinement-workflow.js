@@ -1,4 +1,4 @@
-import { tracks, status } from '../audio-engine.js?v=structure-20261215-1';
+import { tracks, status } from '../audio-engine.js';
 import { t } from '../i18n.js';
 import { StudioUiError } from '../ui-errors.js';
 

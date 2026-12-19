@@ -87,7 +87,7 @@ def wav_bytes():
 
 
 @pytest.fixture
-def fake_audio_tools(monkeypatch, storage, wav_bytes):
+def fake_audio_tools(monkeypatch, storage):
     """Replace only the executable boundary while keeping route validation and storage real."""
     calls = []
 
@@ -102,6 +102,7 @@ def fake_audio_tools(monkeypatch, storage, wav_bytes):
     async def separate(command, request_id, source_dir, runtime_env, *, generation=None):
         calls.append(command)
         source = Path(command[-1])
+        stem_audio = source.read_bytes()
         model = command[command.index("--name") + 1]
         output = storage.jobs / model / source.stem
         output.mkdir(parents=True, exist_ok=True)
@@ -110,7 +111,7 @@ def fake_audio_tools(monkeypatch, storage, wav_bytes):
             if model == "htdemucs_6s" else ("vocals", "drums", "bass", "other")
         )
         for name in names:
-            (output / f"{name}.wav").write_bytes(wav_bytes)
+            (output / f"{name}.wav").write_bytes(stem_audio)
         return 0, "", False, False
 
     monkeypatch.setattr(runtime, "find_ffprobe", lambda: "ffprobe-test")

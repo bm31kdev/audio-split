@@ -1,4 +1,4 @@
-import { scaleTimelineCutMarkers, setTimelineBaseBuffer } from '../audio-engine.js?v=structure-20261215-1';
+import { scaleTimelineCutMarkers, setTimelineBaseBuffer } from '../audio-engine.js';
 
 export function createMusicEditor({ state: appState, analysisModalReady, deps }) {
   const {

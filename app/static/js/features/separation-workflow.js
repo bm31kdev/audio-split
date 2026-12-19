@@ -2,8 +2,8 @@ import {
   $, tracks, MAX_DECODED_STEM_BYTES, status, ensureAudioContext, getAudioContext, stemInfo,
   setTransportState, setPlaybackLabel, ensureAutomation, drawWaveform,
   refreshAutomation, apiJson, uploadFormDataWithProgress, setTimelineBaseBuffer,
-} from '../audio-engine.js?v=structure-20261215-1';
-import { startSeparationProgressPolling, stopSeparationProgressPolling } from '../audio/separation-progress.js?v=structure-20261215-1';
+} from '../audio-engine.js';
+import { startSeparationProgressPolling, stopSeparationProgressPolling } from '../audio/separation-progress.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 

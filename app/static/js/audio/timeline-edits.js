@@ -1,4 +1,4 @@
-import { $, tracks, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status } from '../audio-engine.js?v=structure-20261215-1';
+import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades } from './timeline-state.js';

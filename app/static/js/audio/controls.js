@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, effectDefaults, effectsByTrack, audioCtx, playing, playStartedAt, playheadOffset, liveNodes, voiceMeter, saturationTarget, widthTarget } from '../audio-engine.js?v=structure-20261215-1';
+import { $, tracks, automationByTrack, effectDefaults, effectsByTrack, audioCtx, playing, playStartedAt, playheadOffset, liveNodes, voiceMeter, saturationTarget, widthTarget } from '../audio-engine.js';
 import { readVoiceLevel } from '../effects/voice-ducking.js';
 import { timelineTickStep } from '../timeline-units.mjs';
 import { schedulePan, combinedPan, updateTrackEffects } from './track-audio.js';

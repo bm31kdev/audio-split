@@ -2,7 +2,7 @@ import {
   $, tracks, automationByTrack, MAX_EXPORT_WORKING_BYTES, WAV_RIFF_MAX_BYTES, status,
   settings, combinedPan, getAutomationPan, createTrackNodes, updateTrackEffects, hasVocalPitchEffectActive,
   schedulePan, createMasterLimiter, effectTailSeconds, scheduleBinauralOrbit, stop,
-} from '../audio-engine.js?v=structure-20261215-1';
+} from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { scheduleOfflineDeEsser } from '../effects/de-esser.js';

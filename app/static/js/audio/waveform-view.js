@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads } from '../audio-engine.js?v=structure-20261215-1';
+import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';
@@ -10,8 +10,12 @@ export function drawWaveform(name, buffer) {
   const canvas = document.querySelector(`[data-waveform="${name}"]`), ratio = devicePixelRatio || 1;
   renderTimelineCutMarkers(name);
   const width = Math.max(120, canvas.clientWidth), height = Math.max(40, canvas.clientHeight);
-  canvas.width = width * ratio; canvas.height = height * ratio;
-  const ctx = canvas.getContext('2d'), graphHeight = height - 20; ctx.scale(ratio, ratio); ctx.clearRect(0, 0, width, height);
+  const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  const ctx = canvas.getContext('2d'), graphHeight = height - 20;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
   const data = buffer.getChannelData(0), step = Math.max(1, Math.floor(data.length / width));
   ctx.strokeStyle = name === 'vocals' ? '#f2a9e1' : '#8cdbff'; ctx.globalAlpha = .9; ctx.lineWidth = 1;
   ctx.beginPath(); for (let x = 0; x < width; x++) { let min = 1, max = -1; const start = x * step; for (let i = 0; i < step && start + i < data.length; i++) { const value = data[start + i]; if (value < min) min = value; if (value > max) max = value; } const y1 = (1 + min) * graphHeight / 2, y2 = (1 + max) * graphHeight / 2; ctx.moveTo(x, y1); ctx.lineTo(x, y2); } ctx.stroke();
@@ -121,23 +125,23 @@ export function bindTrackTimelineZoom() {
       : anchorRatio;
     track.dataset.timelineZoom = String(next);
     track.classList.toggle('is-timeline-zoomed', next > 1);
-    const content = track.querySelector('[data-wave-content]');
-    if (content) content.style.width = next > 1 ? `${next * 100}%` : '';
+    const contentEl = track.querySelector('[data-wave-content]');
+    if (contentEl) contentEl.style.width = next > 1 ? `${next * 100}%` : '';
     updatePinnedControls(track);
-    requestAnimationFrame(() => {
-      const name = track.dataset.track, buffer = tracks[name];
-      if (!track.isConnected) return;
-      if (buffer) drawWaveform(name, buffer);
-      waveArea.scrollLeft = calculateZoomScrollLeft({
-        scrollLeft: waveArea.scrollLeft,
-        viewportWidth: waveArea.clientWidth,
-        pointerOffset: viewportPointerOffset,
-        previousContentWidth: previousWidth,
-        nextContentWidth: waveArea.scrollWidth,
-        anchorRatio: ratio,
-      });
-      updatePlayheads();
+    // Force synchronous layout update so scrollWidth reflects the new content width.
+    contentEl?.offsetWidth;
+    const name = track.dataset.track, buffer = tracks[name];
+    if (buffer) drawWaveform(name, buffer);
+    const nextContentWidth = previousWidth * next;
+    waveArea.scrollLeft = calculateZoomScrollLeft({
+      scrollLeft: waveArea.scrollLeft,
+      viewportWidth: waveArea.clientWidth,
+      pointerOffset: viewportPointerOffset,
+      previousContentWidth: previousWidth,
+      nextContentWidth,
+      anchorRatio: ratio,
     });
+    updatePlayheads();
   };
   let observer = tracksRoot._timelineZoomObserver;
   if (!observer) {

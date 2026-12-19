@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime } from '../audio-engine.js?v=structure-20261215-1';
+import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime, automationEffectModalInstance } from '../audio-engine.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints, automationRanges, automationPointsFor } from './automation-model.js';
 import { getTimelineSelection, setTimelineSelection } from './timeline-edits.js';
 import { drawWaveform } from './waveform-view.js';
@@ -98,7 +98,7 @@ export function refreshAutomation(name) {
     const lanes = automationLanesForTrack(name);
     const laneSignature = lanes.join('|');
     if (laneButtons.dataset.renderedLanes !== laneSignature) {
-      laneButtons.innerHTML = lanes.map(lane => `<button type="button" class="automation-lane" data-select-automation-lane="${name}" data-lane="${lane}">${t(`automation.param.${lane}`)}</button>`).join('');
+      laneButtons.innerHTML = lanes.map(lane => `<button type="button" class="audio-button automation-lane" data-button-size="compact" data-select-automation-lane="${name}" data-lane="${lane}">${t(`automation.param.${lane}`)}</button>`).join('');
       laneButtons.dataset.renderedLanes = laneSignature;
       laneButtons.querySelectorAll('[data-select-automation-lane]').forEach(button => {
         button.onclick = event => {

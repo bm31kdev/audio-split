@@ -1,7 +1,7 @@
 import { createSpatialAudition, DEFAULT_SPATIAL_STYLE, DEFAULT_SPATIAL_WAYPOINTS, hasSpatialStyle, limitSpatialPoint, MAX_SPATIAL_WAYPOINTS, ORBIT_SECONDS, spatialDistance, spatialIntensity, spatialPointAt, spatialSpeed, spatialStyle } from './spatial-audio.js';
 import { DEFAULT_SPATIAL_VIEW, TOP_SPATIAL_VIEW, drawSpatialGrid, drawSpatialListener, projectSpatial, splitSpatialPath, unprojectSpatial } from './spatial-view.js';
 import { getLanguage, onLanguageChange, t } from '../i18n.js';
-import { bindModalAccessibility } from '../modal-manager.js?v=structure-20261215-2';
+import { bindModalAccessibility } from '../modal-manager.js';
 
 import { AXES, clamp, elevation, angle, spherical, describeDirection } from './spatial-geometry.js';
 
