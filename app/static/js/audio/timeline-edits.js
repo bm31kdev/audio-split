@@ -1,6 +1,6 @@
 import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress } from '../timeline-units.mjs';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCrossfades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
@@ -180,6 +180,121 @@ export function setTimelineFadeOut(name, startSeconds, endSeconds, requestedSeco
   return setTimelineFadeDuration(name, startSeconds, endSeconds, requestedSeconds, 'out');
 }
 
+/**
+ * Open an integrated curve-selection modal (fade or crossfade) styled like
+ * the application's other modals (fx-modal / fx-dialog / changelog-header).
+ * @param {string} name - Track name
+ * @param {string} modalType - 'fade' | 'crossfade' (used for CSS class names)
+ * @param {string} eyebrowLabel - Eyebrow label shown above the title
+ * @param {string[]} curves - List of curve keys (FADE_CURVES or CROSSFADE_CURVES)
+ * @param {string} currentCurve - Currently active curve key
+ * @param {Function} onSelect - Callback(curve) returning true if changed
+ * @param {string} statusKey - i18n key for the status message
+ * @param {string} statusTrack - Localised track label for status
+ */
+function openCurveModal(name, modalType, eyebrowLabel, description, curves, currentCurve, onSelect, statusKey, statusTrack) {
+  // Remove any existing curve modal of this type
+  const existing = document.querySelector(`.${modalType}-curve-modal`);
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.className = `fx-modal ${modalType}-curve-modal`;
+  modal.setAttribute('aria-hidden', 'false');
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'fx-modal-backdrop';
+  backdrop.setAttribute('data-modal-close', '');
+
+  const dialog = document.createElement('section');
+  dialog.className = `fx-dialog ${modalType}-curve-dialog`;
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', `${modalType}CurveModalTitle`);
+
+  const dialogTop = document.createElement('header');
+  dialogTop.className = 'changelog-header';
+
+  const headerDiv = document.createElement('div');
+
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'eyebrow';
+  eyebrow.textContent = eyebrowLabel;
+
+  const title = document.createElement('h2');
+  title.id = `${modalType}CurveModalTitle`;
+  title.textContent = t('timeline.curveModal.title');
+
+  const descriptionEl = document.createElement('p');
+  descriptionEl.textContent = description;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'fx-close';
+  closeBtn.setAttribute('data-modal-close', '');
+  closeBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  const content = document.createElement('div');
+  content.className = 'fx-modal-content';
+
+  const curveList = document.createElement('div');
+  curveList.className = 'curve-options';
+
+  curves.forEach(curve => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'curve-option';
+    button.textContent = t(`curve.${curve}`) || curve;
+    button.setAttribute('aria-checked', curve === currentCurve);
+    if (curve === currentCurve) {
+      button.style.background = '#2a2f3a';
+      button.style.borderColor = '#667a3f';
+    }
+    button.addEventListener('click', () => {
+      const changed = onSelect(curve);
+      if (changed && statusKey) {
+        status(t(statusKey, {
+          track: statusTrack,
+          curve,
+        }));
+      }
+      closeModal();
+    });
+    curveList.append(button);
+  });
+
+  headerDiv.append(eyebrow, title, descriptionEl);
+  dialogTop.append(headerDiv, closeBtn);
+  content.append(curveList);
+  dialog.append(dialogTop, content);
+  modal.append(backdrop, dialog);
+  document.body.append(modal);
+
+  // Animate open
+  requestAnimationFrame(() => {
+    modal.classList.add('is-open');
+  });
+
+  let closed = false;
+  const closeModal = () => {
+    if (closed) return;
+    closed = true;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.removeEventListener('keydown', onEscape);
+    setTimeout(() => modal.remove(), 240);
+  };
+
+  const onEscape = e => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEscape);
+
+  backdrop.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  closeBtn.addEventListener('click', closeModal);
+
+  const firstButton = curveList.querySelector('button');
+  if (firstButton) firstButton.focus();
+}
+
 function bindTimelineFadeHandles(stage, name) {
   if (stage.dataset.fadeHandlesBound === 'true') return;
   stage.dataset.fadeHandlesBound = 'true';
@@ -286,12 +401,13 @@ function bindTimelineFadeHandles(stage, name) {
       duration: formatTimelineTick(Math.max(0, nextSeconds), 0.01),
     }));
   });
-  // Context menu for fade curve selection
+  // Right-click for curve selection — integrated modal styled like the app
   stage.addEventListener('contextmenu', event => {
     const handle = event.target instanceof Element ? event.target.closest('[data-fade-handle]') : null;
     if (!handle) return;
     event.preventDefault();
     event.stopPropagation();
+
     const direction = handle.dataset.fadeDirection;
     const startSeconds = Number(handle.dataset.fadeStart);
     const endSeconds = Number(handle.dataset.fadeEnd);
@@ -299,47 +415,27 @@ function bindTimelineFadeHandles(stage, name) {
     const currentCurve = records.find(fade =>
       (direction === 'in' ? fade.fadeInSeconds : fade.fadeOutSeconds) > 0
     )?.fadeCurve || 'equal-power';
-    const menu = document.createElement('div');
-    menu.className = 'fade-curve-context-menu';
-    menu.setAttribute('role', 'menu');
-    menu.style.cssText = `
-      position: fixed; top: ${event.clientY}px; left: ${event.clientX}px;
-      background: #1c2028; border: 1px solid #3c4350; border-radius: 6px;
-      padding: 4px; z-index: 1000; min-width: 160px; box-shadow: 0 4px 16px #0008;
-    `;
-    FADE_CURVES.forEach(curve => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.textContent = curve === 'equal-power' ? 'Equal Power' : curve.charAt(0).toUpperCase() + curve.slice(1);
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', curve === currentCurve);
-      item.style.cssText = `
-        width: 100%; text-align: left; padding: 8px 12px; background: transparent; border: none;
-        color: #e9ebf0; font: 12px Segoe UI, Arial, sans-serif; cursor: pointer; border-radius: 4px;
-      `;
-      if (curve === currentCurve) item.style.background = '#2a2f3a';
-      item.addEventListener('click', () => {
-        if (updateTimelineFadeCurve(name, startSeconds, endSeconds, curve, direction)) {
+
+    const trackLabel = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+
+    openCurveModal(
+      name,
+      'fade',
+      t('timeline.curveModal.eyebrowFade'),
+      t('timeline.curveModal.descriptionFade'),
+      FADE_CURVES,
+      currentCurve,
+      (curve) => {
+        const changed = updateTimelineFadeCurve(name, startSeconds, endSeconds, curve, direction);
+        if (changed) {
           markProjectDirty();
           renderTimelineFadeHandles(name, handle.dataset.fadeKey);
-          status(t('timeline.fadeCurveChanged', {
-            track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
-            curve,
-          }));
         }
-        document.body.removeChild(menu);
-      });
-      menu.append(item);
-    });
-    const closeMenu = () => {
-      if (menu.parentNode) document.body.removeChild(menu);
-      document.removeEventListener('click', closeMenu);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-    const closeOnEscape = e => { if (e.key === 'Escape') closeMenu(); };
-    document.addEventListener('click', closeMenu, { once: true });
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.append(menu);
+        return changed;
+      },
+      'timeline.fadeCurveChanged',
+      trackLabel
+    );
   });
 }
 
@@ -765,25 +861,36 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
       }
     });
     
-    // Right-click for curve selection
+    // Right-click for curve selection — integrated modal styled like the app
     handle.addEventListener('contextmenu', event => {
       event.preventDefault();
       event.stopPropagation();
+
       const records = timelineCrossfades.get(name);
       const current = records.find(cf => 
         (cf.regionIdA === crossfade.regionIdA && cf.regionIdB === crossfade.regionIdB) ||
         (cf.regionIdA === crossfade.regionIdB && cf.regionIdB === crossfade.regionIdA)
       );
       const currentCurve = crossfade.curve || 'equal-power';
-      const currentIndex = CROSSFADE_CURVES.indexOf(currentCurve);
-      const nextCurve = CROSSFADE_CURVES[(currentIndex + 1) % CROSSFADE_CURVES.length];
-      if (updateTimelineCrossfade(name, crossfade.regionIdA, crossfade.regionIdB, { curve: nextCurve })) {
-        renderTimelineCrossfadeHandles(name, handle.dataset.crossfadeKey);
-        status(t('timeline.crossfadeCurveChanged', {
-          track: trackLabel,
-          curve: nextCurve,
-        }));
-      }
+
+      openCurveModal(
+        name,
+        'crossfade',
+        t('timeline.curveModal.eyebrowCrossfade'),
+        t('timeline.curveModal.descriptionCrossfade'),
+        CROSSFADE_CURVES,
+        currentCurve,
+        (curve) => {
+          const changed = updateTimelineCrossfade(name, crossfade.regionIdA, crossfade.regionIdB, { curve });
+          if (changed) {
+            renderTimelineCrossfadeHandles(name, `${crossfade.regionIdA}|${crossfade.regionIdB}`);
+            markProjectDirty();
+          }
+          return changed;
+        },
+        'timeline.crossfadeCurveChanged',
+        trackLabel
+      );
     });
   }
   
