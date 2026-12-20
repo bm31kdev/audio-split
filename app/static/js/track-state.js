@@ -1,6 +1,7 @@
-import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation } from './audio-engine.js';
+import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
+import { formatTimelineTick } from './timeline-units.mjs';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
 
@@ -79,6 +80,7 @@ export function savePayload() {
     smoothing: getSmoothingOptions(),
     timelineFades: getTimelineFades(),
     timelineSilenceRanges: getTimelineSilenceRanges(),
+    timelineOffsets: Object.fromEntries([...trackOffsets]),
   };
 }
 function syncSoloTrackStyles() {
@@ -173,6 +175,7 @@ export function renderTracks(names, savedControls = {}) {
             <button type="button" class="track-solo" data-button-variant="primary" data-button-size="compact" data-solo="${name}" aria-pressed="${solo}" aria-label="${soloLabel}" title="${soloLabel}">${t('control.soloShort')}</button>
             <button type="button" class="track-reset" data-button-variant="primary" data-button-size="small-icon" data-track-reset="${name}" aria-label="${t('control.reset', { track: trackTitle })}" title="${t('control.reset', { track: trackTitle })}">${lucideIcon('rotate-ccw', { size: 17 })}</button>
             <button type="button" class="fx-button" data-button-variant="primary" data-button-size="fx" data-fx="${name}" aria-label="${t('fx.open', { track: trackTitle })}" title="${t('fx.open', { track: trackTitle })}">Fx</button>
+          <button type="button" class="track-move" data-button-variant="primary" data-button-size="small-icon" data-track-move="${name}" aria-label="${t('timeline.moveTrack', { track: trackTitle })}" title="${t('timeline.moveTrack', { track: trackTitle })}">${lucideIcon('sliders-horizontal', { size: 17 })}</button>
           </div>
           <div class="track-quick-controls">
             <button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button>
@@ -200,6 +203,23 @@ export function renderTracks(names, savedControls = {}) {
   bindPlayheadSeeking();
   bindTrackTimelineZoom();
   bindFxButtons();
+  document.querySelectorAll('[data-track-move]').forEach(button => {
+    button.onclick = () => {
+      const name = button.dataset.trackMove;
+      const buffer = tracks[name];
+      if (!buffer) return;
+      const current = getTrackOffset(name) || 0;
+      const input = window.prompt(t('timeline.moveTrackPrompt', { track: t(stemInfo[name].titleKey), current: formatTimelineTick(current, 0.01) }), String(current));
+      if (input === null) return;
+      const value = Number(input);
+      if (!Number.isFinite(value) || value < 0) return;
+      if (setTrackOffset(name, value)) {
+        markProjectDirty();
+        drawWaveform(name, buffer);
+        status(t('timeline.trackOffsetChanged', { track: t(stemInfo[name].titleKey), offset: formatTimelineTick(getTrackOffset(name) || 0, 0.01) }));
+      }
+    };
+  });
   updateOutputs();
   syncSoloTrackStyles();
 }

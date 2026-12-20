@@ -2,7 +2,7 @@ import {
   $, tracks, effectsByTrack, automationByTrack, MAX_DECODED_STEM_BYTES,
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
-  autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges,
+  autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets,
 } from '../audio-engine.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
@@ -99,6 +99,7 @@ export function createProjectLoader({ state, deps }) {
       }
       restoreTimelineSilenceRanges(project.timelineSilenceRanges || {});
       restoreTimelineFades(project.timelineFades || {});
+      restoreTimelineOffsets(project.timelineOffsets || {});
       autosaveNotice('ready');
       requestAnimationFrame(() => { project.stems.forEach(name => drawWaveform(name, tracks[name])); project.stems.forEach(refreshAutomation); });
       showAppPage('studio', { updateUrl: false });

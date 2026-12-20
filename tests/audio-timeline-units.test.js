@@ -419,3 +419,26 @@ test('updateTimelineCrossfade matches reversed region order', async () => {
   assert.equal(result.crossfades[0].curve, 'equal-power');
   assert.equal(result.crossfades[0].position, 0.75);
 });
+
+test('snaps time values to the nearest sample frame', async () => {
+  const { snapToSampleGrid } = await import(unitsUrl.href);
+  const sampleRate = 44100;
+
+  // Exactly on a sample boundary: unchanged.
+  assert.equal(snapToSampleGrid(1 / sampleRate, sampleRate), 1 / sampleRate);
+  // Mid-way between two samples: snapped to nearest.
+  assert.equal(snapToSampleGrid(1.5 / sampleRate, sampleRate), 2 / sampleRate);
+  // Larger offset: snapped to nearest sample.
+  assert.equal(snapToSampleGrid(0.123456, sampleRate), Math.round(0.123456 * sampleRate) / sampleRate);
+  // Zero remains zero.
+  assert.equal(snapToSampleGrid(0, sampleRate), 0);
+});
+
+test('rejects negative or non-finite values in snapToSampleGrid', async () => {
+  const { snapToSampleGrid } = await import(unitsUrl.href);
+  const sampleRate = 44100;
+
+  assert.throws(() => snapToSampleGrid(-1, sampleRate));
+  assert.throws(() => snapToSampleGrid(NaN, sampleRate));
+  assert.throws(() => snapToSampleGrid(Infinity, sampleRate));
+});

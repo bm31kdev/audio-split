@@ -58,6 +58,21 @@ export function applyTimelineSilenceRanges(samples, sampleRate, ranges) {
 // Fade curve types for fade-in/out transitions.
 export const FADE_CURVES = Object.freeze(['linear', 'exponential', 'equal-power']);
 
+/**
+ * Snap a time value to the nearest sample frame for the given sample rate.
+ * Used for stable sample-grid track offsets.
+ * @param {number} seconds - Time in seconds
+ * @param {number} sampleRate - Sample rate in Hz
+ * @returns {number} Snapped time in seconds
+ */
+export function snapToSampleGrid(seconds, sampleRate) {
+  assertFinite(seconds, 'seconds');
+  if (seconds < 0) throw new RangeError('seconds must be non-negative.');
+  assertFinite(sampleRate, 'sampleRate');
+  if (sampleRate <= 0) throw new RangeError('sampleRate must be greater than zero.');
+  return Math.round(seconds * sampleRate) / sampleRate;
+}
+
 // Persist one edit per region and audio channel. Times are seconds relative to
 // the track, while durations are relative to the region's own edges.
 export function normalizeTimelineFades(fades, durationSeconds, channelCount = 2) {

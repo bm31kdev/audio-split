@@ -172,7 +172,9 @@ const messages = {
     'timeline.curveModal.eyebrowCrossfade': 'FONDU ENCHAÎNÉ',
     'timeline.curveModal.descriptionFade': 'Choisissez la courbe de transition entre le début et la fin de la région.',
     'timeline.curveModal.descriptionCrossfade': 'Choisissez la courbe de transition entre les deux régions adjacentes.',
-
+    'timeline.moveTrack': 'Déplacer la piste',
+    'timeline.moveTrackPrompt': 'Offset de la piste {track} (actuel : {current} secondes)',
+    'timeline.trackOffsetChanged': 'Offset de {track} réglé à {offset} secondes.',
   },
 
   en: {
@@ -346,6 +348,9 @@ const messages = {
     'timeline.curveModal.eyebrowCrossfade': 'CROSSFADE',
     'timeline.curveModal.descriptionFade': 'Choose the fade curve for this region.',
     'timeline.curveModal.descriptionCrossfade': 'Choose the crossfade curve for these two adjacent regions.',
+    'timeline.moveTrack': 'Move track',
+    'timeline.moveTrackPrompt': 'Track {track} offset (current: {current} seconds)',
+    'timeline.trackOffsetChanged': '{track} offset set to {offset} seconds.',
 
 'timeline.fadeCurveChanged': 'Courbe de fade de {track} : {curve}.'  },
 

@@ -26,7 +26,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial/spatial-a
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration, updateTimelineFadeCurve, FADE_CURVES } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, snapToSampleGrid, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration, updateTimelineFadeCurve, FADE_CURVES } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 export { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';
@@ -52,6 +52,7 @@ import { timelineSelections, timelineFades, timelineCrossfades } from './audio/t
 export const $ = (sel) => document.querySelector(sel);
 export const tracks = {};
 export const automationByTrack = {};
+export const trackOffsets = new Map();
 export const effectDefaults = { saturation: 0, bassBoost: 0, compressor: 0, eqLow: 0, eqMid: 0, eqHigh: 0, reverb: 0, delay: 0, vocalHighEcho: 0, vocalLowEcho: 0, highPass: 0, lowPass: 0, width: 100, ducking: 0, chorus: 0, flanger: 0, phaser: 0, tremolo: 0, bitcrusher: 0, gate: 0, deEsser: 0, limiter: 0, exciter: 0 };
 export const MAX_DECODED_STEM_BYTES = 1024 * 1024 * 1024;
 export const MAX_EXPORT_WORKING_BYTES = 2 * 1024 * 1024 * 1024;
@@ -65,6 +66,51 @@ export function hasVocalPitchEffectActive() {
 export function setTrackTargets(hasBass, hasOther) { saturationTarget = hasBass ? 'bass' : 'accompaniment'; widthTarget = hasOther ? 'other' : 'accompaniment'; }
 export function getSaturationTarget() { return saturationTarget; }
 export function getWidthTarget() { return widthTarget; }
+
+/**
+ * Get the horizontal offset (in seconds) of a track on the timeline.
+ * Returns 0 when no offset has been set.
+ * @param {string} name - Track name
+ * @returns {number} Offset in seconds
+ */
+export function getTrackOffset(name) {
+  return trackOffsets.get(name) || 0;
+}
+
+/**
+ * Set the horizontal offset of a track on the timeline.
+ * The offset is snapped to the sample grid (one sample) and bounded between 0
+ * and the track duration so it never points outside the usable audio range.
+ * @param {string} name - Track name
+ * @param {number} offsetSeconds - Desired offset in seconds
+ * @returns {boolean} True if the offset was applied
+ */
+export function setTrackOffset(name, offsetSeconds) {
+  const buffer = tracks[name];
+  if (!buffer) return false;
+  if (!Number.isFinite(offsetSeconds) || offsetSeconds < 0) return false;
+  const sampleRate = buffer.sampleRate;
+  const snapped = snapToSampleGrid(offsetSeconds, sampleRate);
+  const maxOffset = Math.max(0, buffer.duration - 1 / sampleRate);
+  const bounded = Math.min(snapped, maxOffset);
+  trackOffsets.set(name, bounded);
+  markProjectDirty();
+  return true;
+}
+
+/**
+ * Restore track offsets from a saved project payload.
+ * @param {Object} payload - Mapping of track name to offset in seconds
+ */
+export function restoreTimelineOffsets(payload = {}) {
+  trackOffsets.clear();
+  for (const [name, value] of Object.entries(payload)) {
+    const offset = Number(value);
+    if (Number.isFinite(offset) && offset >= 0) {
+      trackOffsets.set(name, offset);
+    }
+  }
+}
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
 export function setAutomationDragging(value) { automationDragging = Boolean(value); }
 export function getAutomationDragging() { return automationDragging; }
@@ -315,7 +361,12 @@ export function startPlaybackSources(offset = playheadOffset) {
         playbackEndTimer = setTimeout(() => { if (token === playbackToken) stop(); }, effectTailSeconds() * 1000);
       }
     };
-    const sourceOffset = Math.min(offset, Math.max(0, buffer.duration - 1 / buffer.sampleRate));
+    // Apply the track's horizontal offset: the buffer starts playing at the
+    // snapped sample grid position. If the playhead is before the track's
+    // offset, nothing is audible for that track at this playhead position.
+    const trackOffset = trackOffsets.get(name) || 0;
+    const bufferOffset = Math.max(0, offset - trackOffset);
+    const sourceOffset = Math.min(bufferOffset, Math.max(0, buffer.duration - 1 / buffer.sampleRate));
     source.start(0, sourceOffset);
     liveNodes.set(name, { source, ...nodes });
   }

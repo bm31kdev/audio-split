@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging } from '../audio-engine.js';
+import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';
@@ -16,9 +16,13 @@ export function drawWaveform(name, buffer) {
   const ctx = canvas.getContext('2d'), graphHeight = height - 20;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  const trackOffset = getTrackOffset(name) || 0;
+  const offsetX = buffer.duration > 0 ? (trackOffset / buffer.duration) * width : 0;
+  ctx.translate(offsetX, 0);
   const data = buffer.getChannelData(0), step = Math.max(1, Math.floor(data.length / width));
   ctx.strokeStyle = name === 'vocals' ? '#f2a9e1' : '#8cdbff'; ctx.globalAlpha = .9; ctx.lineWidth = 1;
   ctx.beginPath(); for (let x = 0; x < width; x++) { let min = 1, max = -1; const start = x * step; for (let i = 0; i < step && start + i < data.length; i++) { const value = data[start + i]; if (value < min) min = value; if (value > max) max = value; } const y1 = (1 + min) * graphHeight / 2, y2 = (1 + max) * graphHeight / 2; ctx.moveTo(x, y1); ctx.lineTo(x, y2); } ctx.stroke();
+  ctx.translate(-offsetX, 0);
   ctx.globalAlpha = .42; ctx.strokeStyle = '#69717e'; ctx.fillStyle = '#aeb5c0'; ctx.font = '9px DM Mono, monospace'; ctx.lineWidth = 1;
   const stepSeconds = tickStep(buffer.duration, width);
   const tickRatio = buffer.duration / stepSeconds;
