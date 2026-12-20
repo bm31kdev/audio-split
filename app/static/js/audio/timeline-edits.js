@@ -1,4 +1,4 @@
-import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
+import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
@@ -546,10 +546,16 @@ function findSegmentBoundaryAt(name, time) {
  * Get the crossfade between two adjacent regions.
  */
 export function getCrossfadeAt(name, time) {
-  const cfList1 = timelineCrossfades.get(name) || [];
-  for (const cf of cfList1) {
-    const crossfadeTime = cf.position * (cf.durationSeconds || 0);
-    return cfList1[0] || null;
+  const cfList = timelineCrossfades.get(name) || [];
+  for (const cf of cfList) {
+    // Find the boundary between the two regions
+    const boundary = findCrossfadeSegmentBoundary(name, cf.regionIdA, cf.regionIdB);
+    if (!boundary) continue;
+    
+    const crossfadeStart = boundary.startSeconds - cf.durationSeconds * cf.position;
+    const crossfadeEnd = boundary.startSeconds + cf.durationSeconds * (1 - cf.position);
+    
+    if (time >= crossfadeStart && time <= crossfadeEnd) return cf;
   }
   return null;
 }
@@ -560,6 +566,10 @@ export function getCrossfadeAt(name, time) {
 export function addTimelineCrossfade(name, regionIdA, regionIdB, durationSeconds = 0.1, curve = 'equal-power', position = 0.5) {
   const buffer = tracks[name];
   if (!buffer) return false;
+  
+  // Validate curve and position, fall back to defaults if invalid
+  const validCurve = CROSSFADE_CURVES.includes(curve) ? curve : 'equal-power';
+  const validPosition = typeof position === 'number' && Number.isFinite(position) && position >= 0 && position <= 1 ? position : 0.5;
   
   // Verify the regions are adjacent
   const segments = getTimelineSegments(name);
@@ -585,8 +595,8 @@ export function addTimelineCrossfade(name, regionIdA, regionIdB, durationSeconds
     regionIdA,
     regionIdB,
     durationSeconds,
-    curve: 'equal-power',
-    position: 0.5
+    curve: validCurve,
+    position: validPosition
   });
   
   const updated = [...(timelineCrossfades.get(name) || []), crossfade];
@@ -798,10 +808,21 @@ function findCrossfadeSegmentBoundary(name, regionIdA, regionIdB) {
 
 /**
  * Get the crossfade envelope value at a specific time for a track.
- * Returns a value between 0 and 1 representing the crossfade gain for region B (1 = region B, 0 = region A).
+ *
+ * Returns a neutral gain of 1 while playback stays on a single source per track
+ * with a shared buffer. Each track plays one BufferSourceNode reading the same
+ * AudioBuffer, so applying a crossfade gain other than 1 would either create a
+ * hole (gain < 1 at the start of the crossfade, where region A is still audible
+ * but gets attenuated) or a peak (gain > 1 if two overlapping regions were
+ * summed with independent gains). The crossfade state is still tracked so that a
+ * future multi-source / buffer-overlap mixer can replace this neutral return
+ * with per-region gains (region A: 1 -> 0, region B: 0 -> 1) without changing
+ * the call site.
+ *
  * @param {string} name - Track name
  * @param {number} time - Time in seconds
- * @returns {number} Gain value for region B (1 = fully region B, 0 = fully region A)
+ * @returns {number} Neutral gain value of 1 (no hole, no peak). Will evolve to
+ *   per-region crossfade gains once multi-source playback is supported.
  */
 export function getCrossfadeEnvelopeAt(name, time) {
   const cfList = timelineCrossfades.get(name) || [];
@@ -815,12 +836,9 @@ export function getCrossfadeEnvelopeAt(name, time) {
     
     if (time < crossfadeStart || time > crossfadeEnd) continue;
     
-    const progress = (time - crossfadeStart) / (crossfadeEnd - crossfadeStart);
-    const clampedProgress = Math.max(0, Math.min(1, progress));
-    
-    // Use the crossfade curve
-    const curve = cf.curve || 'equal-power';
-    return getFadeCurveProgress(clampedProgress, curve);
+    // Crossfade is active on a single shared buffer: neutral gain avoids holes
+    // and peaks until per-region multi-source gain can be applied.
+    return 1;
   }
   return 1; // No crossfade active: neutral gain so the track is not muted
 }

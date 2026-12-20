@@ -528,7 +528,11 @@ export function normalizeTimelineCrossfades(crossfades, durationSeconds) {
  * @returns {Object} The created crossfade object
  */
 export function createTimelineCrossfade({ regionIdA, regionIdB, durationSeconds, curve = 'equal-power', position = 0.5 }) {
-  const normalized = normalizeTimelineCrossfades([{ regionIdA, regionIdB, durationSeconds, curve, position }], Infinity);
+  if (typeof durationSeconds !== 'number' || !Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    throw new RangeError('durationSeconds must be a finite non-negative number.');
+  }
+  // Use a finite duration for normalization; Infinity is rejected by assertFinite.
+  const normalized = normalizeTimelineCrossfades([{ regionIdA, regionIdB, durationSeconds, curve, position }], Math.max(durationSeconds, 1 / 44100));
   return normalized[0];
 }
 

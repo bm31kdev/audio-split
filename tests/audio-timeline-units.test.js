@@ -325,3 +325,97 @@ test('trims a timeline region by its edges without changing the source duration'
   assert.throws(() => trimTimelineRegion(1, 4, 3, 0), RangeError);
   assert.throws(() => trimTimelineRegion(4, 1, 0, 0), RangeError);
 });
+
+test('fade curves never create a hole (gain 0) or a peak (gain > 1) inside (0, 1]', async () => {
+  const { getFadeCurveProgress } = await import(unitsUrl.href);
+  const curves = ['linear', 'exponential', 'equal-power'];
+
+  for (const curve of curves) {
+    // Start and end boundaries are neutral: no hole at progress 0, no peak beyond progress 1.
+    assert.equal(getFadeCurveProgress(0, curve), 0);
+    assert.equal(getFadeCurveProgress(1, curve), 1);
+    // Inside the interval, gain must stay strictly above 0 (no hole) and at most 1 (no peak).
+    for (let p = 0.001; p < 1; p += 0.001) {
+      const gain = getFadeCurveProgress(p, curve);
+      assert.ok(gain > 0, `${curve}: hole at progress ${p} (gain ${gain})`);
+      assert.ok(gain <= 1, `${curve}: peak at progress ${p} (gain ${gain})`);
+    }
+  }
+});
+
+test('equal-power crossfade curve maintains constant summed power (no dip at midpoint)', async () => {
+  const { getFadeCurveProgress } = await import(unitsUrl.href);
+
+  const mid = getFadeCurveProgress(0.5, 'equal-power');
+  assert.ok(mid > 0.7, `equal-power midpoint should be ~0.707, got ${mid}`);
+  assert.ok(mid < 0.72, `equal-power midpoint should be ~0.707, got ${mid}`);
+});
+
+test('crossfade normalization defaults position to 0.5 and validates curve', async () => {
+  const { normalizeTimelineCrossfades } = await import(unitsUrl.href);
+
+  const normalized = normalizeTimelineCrossfades([
+    { regionIdA: 'r-a', regionIdB: 'r-b', durationSeconds: 0.5, curve: 'linear' },
+  ], 10);
+
+  assert.equal(normalized.length, 1);
+  assert.equal(normalized[0].position, 0.5);
+  assert.equal(normalized[0].curve, 'linear');
+  assert.equal(normalized[0].durationSeconds, 0.5);
+
+  assert.throws(() => normalizeTimelineCrossfades([
+    { regionIdA: 'r-a', regionIdB: 'r-b', durationSeconds: 0.5, curve: 'invalid-curve' },
+  ], 10), RangeError);
+});
+
+test('createTimelineCrossfade defaults to equal-power curve and position 0.5', async () => {
+  const { createTimelineCrossfade } = await import(unitsUrl.href);
+
+  const cf = createTimelineCrossfade({
+    regionIdA: 'r-a',
+    regionIdB: 'r-b',
+    durationSeconds: 0.3,
+  });
+
+  assert.equal(cf.regionIdA, 'r-a');
+  assert.equal(cf.regionIdB, 'r-b');
+  assert.equal(cf.durationSeconds, 0.3);
+  assert.equal(cf.curve, 'equal-power');
+  assert.equal(cf.position, 0.5);
+});
+
+test('updateTimelineCrossfade changes curve and position independently', async () => {
+  const { createTimelineCrossfade, updateTimelineCrossfade } = await import(unitsUrl.href);
+
+  const cf = createTimelineCrossfade({
+    regionIdA: 'r-a', regionIdB: 'r-b', durationSeconds: 0.4, curve: 'linear', position: 0.5,
+  });
+  const crossfades = [cf];
+
+  const result = updateTimelineCrossfade(crossfades, {
+    regionIdA: 'r-a', regionIdB: 'r-b', curve: 'exponential', position: 0.25,
+  });
+
+  assert.equal(result.changed, true);
+  assert.equal(result.crossfades[0].curve, 'exponential');
+  assert.equal(result.crossfades[0].position, 0.25);
+  assert.equal(result.crossfades[0].durationSeconds, 0.4);
+});
+
+test('updateTimelineCrossfade matches reversed region order', async () => {
+  const { createTimelineCrossfade, updateTimelineCrossfade } = await import(unitsUrl.href);
+
+  const cf = createTimelineCrossfade({
+    regionIdA: 'r-a', regionIdB: 'r-b', durationSeconds: 0.4, curve: 'linear', position: 0.5,
+  });
+  const crossfades = [cf];
+
+  // Querying with regionIdA/regionIdB swapped must still find and update the crossfade.
+  const result = updateTimelineCrossfade(crossfades, {
+    regionIdA: 'r-b', regionIdB: 'r-a', curve: 'equal-power', position: 0.75,
+  });
+
+  assert.equal(result.changed, true);
+  assert.equal(result.crossfades[0].curve, 'equal-power');
+  assert.equal(result.crossfades[0].position, 0.75);
+});
