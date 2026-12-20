@@ -41,7 +41,7 @@ export { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeT
 export { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
 import { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';
 import { combinedPan, trackHasEffect, disposeTrackNodes, createTrackNodes, createDryTrackNodes, updateTrackEffects, updateSmoothingGraph, schedulePan } from './audio/track-audio.js';
-import { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles } from './audio/timeline-edits.js';
+import { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles, getCrossfadeEnvelopeAt } from './audio/timeline-edits.js';
 import { getTimelineCutMarkers, clearTimelineCutMarkers, scaleTimelineCutMarkers, addTimelineCutMarker, removeTimelineCutMarker, splitTimelineRegionAtPlayhead, getTimelineSegments, removeTimelineSplit, renderTimelineCutMarkers } from './audio/timeline-cuts.js';
 import { updateRegionSelection } from './audio/region-selection.js';
 import { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './audio/waveform-view.js';
@@ -406,7 +406,7 @@ export function animatePlayheads() {
       // Apply fade envelope if present
       const fadeGain = getFadeEnvelopeAt(timelineFades.get(name) || [], offset);
       // Apply crossfade envelope if present
-      const crossfadeGain = getCrossfadeEnvelopeAt(timelineCrossfades.get(name) || [], offset);
+      const crossfadeGain = getCrossfadeEnvelopeAt(name, offset);
       nodes.gain.gain.setTargetAtTime(config.muted ? 0 : config.volume * fadeGain * crossfadeGain, audioCtx.currentTime, 0.018);
       if (nodes.effects.ducking) updateVoiceDucking(nodes.effects.ducking, voiceLevel, config.effects.ducking, audioCtx, true);
       if (nodes.effects.deEsser) updateDeEsser(nodes.effects.deEsser, config.effects.deEsser, audioCtx, true);

@@ -5,6 +5,8 @@ import { assignShortcut, formatShortcut, getShortcutBindings, getShortcutVolumeT
 
 import { createAnimatedModal } from './modal-core.js';
 
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
 export function createAutomationModal({ stemInfo, getAutomation, getPlayhead, getDuration, getBaseValue, canAutomate, onChange }) {
   const modal = document.querySelector('#automationModal');
   const animated = createAnimatedModal(modal, '.automation-close');
@@ -123,10 +125,10 @@ export function createKeyModal(trigger, { getKeys, getCurrentKey, getSourceKey, 
       const current = getCurrentKey();
       const source = getSourceKey();
       sourceWrap.classList.toggle('hidden', Boolean(source));
-      options.innerHTML = getKeys(source).map(key => `<button type="button" data-key-choice="${key.value}" class="${current === key.value ? 'active' : ''}" ${key.disabled || !source ? 'disabled' : ''}>${key.label}</button>`).join('');
+      options.innerHTML = getKeys(source).map(key => `<button type="button" data-key-choice="${escapeHtml(key.value)}" class="${current === key.value ? 'active' : ''}" ${key.disabled || !source ? 'disabled' : ''}>${escapeHtml(key.label)}</button>`).join('');
       options.querySelectorAll('[data-key-choice]:not(:disabled)').forEach(button => button.onclick = () => { if (onChoose(button.dataset.keyChoice) !== false) animated.close(); });
     };
-    sourceSelect.innerHTML = `<option value="">${t('analysis.unknown')}</option>${getAllKeys().map(key => `<option value="${key.value}">${key.label}</option>`).join('')}`;
+    sourceSelect.innerHTML = `<option value="">${t('analysis.unknown')}</option>${getAllKeys().map(key => `<option value="${escapeHtml(key.value)}">${escapeHtml(key.label)}</option>`).join('')}`;
     sourceSelect.value = getSourceKey() || '';
     sourceSelect.onchange = () => { if (sourceSelect.value) onSourceChoose(sourceSelect.value); renderOptions(); };
     renderOptions();

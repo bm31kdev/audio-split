@@ -186,6 +186,7 @@ async function renderTransform(transform, { startPreview = false, sourceJobId } 
     if (sourceJobId) request.jobId = sourceJobId;
     else if (appState.activeProjectId) request.projectId = appState.activeProjectId;
     else request.jobId = appState.currentJobId;
+    if (progressTimer) clearInterval(progressTimer);
     progressTimer = window.setInterval(refreshProgress, 500);
     void refreshProgress();
     const result = await apiJson('/api/transforms', { method: 'POST', body: JSON.stringify(request) });

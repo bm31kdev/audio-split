@@ -1,6 +1,6 @@
-import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes, getFadeEnvelopeAt } from '../audio-engine.js';
+import { $, tracks, audioCtx, playing, playheadOffset, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES } from '../timeline-units.mjs';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCrossfades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
@@ -804,8 +804,8 @@ function findCrossfadeSegmentBoundary(name, regionIdA, regionIdB) {
  * @returns {number} Gain value for region B (1 = fully region B, 0 = fully region A)
  */
 export function getCrossfadeEnvelopeAt(name, time) {
-  const cfList3 = timelineCrossfades.get(name) || [];
-  for (const cf of cfList3) {
+  const cfList = timelineCrossfades.get(name) || [];
+  for (const cf of cfList) {
     // Find the boundary between the two regions
     const boundary = findCrossfadeSegmentBoundary(name, cf.regionIdA, cf.regionIdB);
     if (!boundary) continue;
@@ -822,5 +822,5 @@ export function getCrossfadeEnvelopeAt(name, time) {
     const curve = cf.curve || 'equal-power';
     return getFadeCurveProgress(clampedProgress, curve);
   }
-  return 0; // No crossfade active
+  return 1; // No crossfade active: neutral gain so the track is not muted
 }
