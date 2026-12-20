@@ -440,9 +440,41 @@ function getFadeCurveProgress(progress, curveType) {
 }
 
 export const CROSSFADE_CURVES = Object.freeze(['linear', 'exponential', 'equal-power']);
+export { getFadeCurveProgress, getFadeEnvelopeAt };
 
 /**
- * Normalize and validate crossfade data.
+ * Get the fade envelope value at a specific time for a track.
+ * Returns a value between 0 and 1 representing the fade gain.
+ * @param {Array} fades - Array of fade objects from timelineFades
+ * @param {number} time - Time in seconds
+ * @returns {number} Gain value between 0 and 1
+ */
+function getFadeEnvelopeAt(fades, time) {
+  if (!fades || !fades.length) return 1;
+  let gain = 1;
+  for (const fade of fades) {
+    const regionStart = fade.startSeconds;
+    const regionEnd = fade.endSeconds;
+    if (time < regionStart || time > regionEnd) continue;
+    const regionDuration = regionEnd - regionStart;
+    const fadeIn = fade.fadeInSeconds || 0;
+    const fadeOut = fade.fadeOutSeconds || 0;
+    const fadeInCurve = fade.fadeCurve || 'equal-power';
+    const fadeOutCurve = fade.fadeCurve || 'equal-power';
+    let gainAtTime = 1;
+    if (fadeIn > 0 && time < regionStart + fadeIn) {
+      const progress = (time - regionStart) / fadeIn;
+      gainAtTime = getFadeCurveProgress(progress, fadeInCurve);
+    } else if (fadeOut > 0 && time > regionEnd - fadeOut) {
+      const progress = (regionEnd - time) / fadeOut;
+      gainAtTime = getFadeCurveProgress(progress, fadeOutCurve);
+    }
+    gain = Math.min(gain, gainAtTime);
+  }
+  return gain;
+}
+
+/**
  * @param {Array} crossfades - Array of crossfade objects
  * @param {number} durationSeconds - Total duration in seconds
  * @returns {Array} Normalized crossfades

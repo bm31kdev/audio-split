@@ -5,5 +5,6 @@ export const timelineSilenceRanges = new Map();
 export const timelineFades = new Map();
 export const timelineCutMarkers = new Map();
 export const timelineSplits = new Map();
+export const timelineCrossfades = new Map();
 let nextId = 1;
 export function nextTimelineEditId() { return nextId++; }
