@@ -173,7 +173,9 @@ const messages = {
     'timeline.curveModal.descriptionFade': 'Choisissez la courbe de transition entre le début et la fin de la région.',
     'timeline.curveModal.descriptionCrossfade': 'Choisissez la courbe de transition entre les deux régions adjacentes.',
     'timeline.moveTrack': 'Déplacer la piste',
+    'timeline.moveTrackEyebrow': 'OFFSET DE PISTE',
     'timeline.moveTrackPrompt': 'Offset de la piste {track} (actuel : {current} secondes)',
+    'timeline.moveTrackInput': 'Offset (secondes)',
     'timeline.trackOffsetChanged': 'Offset de {track} réglé à {offset} secondes.',
   },
 
@@ -349,7 +351,9 @@ const messages = {
     'timeline.curveModal.descriptionFade': 'Choose the fade curve for this region.',
     'timeline.curveModal.descriptionCrossfade': 'Choose the crossfade curve for these two adjacent regions.',
     'timeline.moveTrack': 'Move track',
+    'timeline.moveTrackEyebrow': 'TRACK OFFSET',
     'timeline.moveTrackPrompt': 'Track {track} offset (current: {current} seconds)',
+    'timeline.moveTrackInput': 'Offset (seconds)',
     'timeline.trackOffsetChanged': '{track} offset set to {offset} seconds.',
 
 'timeline.fadeCurveChanged': 'Courbe de fade de {track} : {curve}.'  },

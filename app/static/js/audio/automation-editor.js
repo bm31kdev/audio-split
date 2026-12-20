@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime, automationEffectModalInstance } from '../audio-engine.js';
+import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime, automationEffectModalInstance, panCurveModalInstance } from '../audio-engine.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints, automationRanges, automationPointsFor } from './automation-model.js';
 import { getTimelineSelection, setTimelineSelection } from './timeline-edits.js';
 import { drawWaveform } from './waveform-view.js';

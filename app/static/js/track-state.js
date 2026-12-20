@@ -1,4 +1,4 @@
-import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform } from './audio-engine.js';
+import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { formatTimelineTick } from './timeline-units.mjs';
@@ -203,21 +203,158 @@ export function renderTracks(names, savedControls = {}) {
   bindPlayheadSeeking();
   bindTrackTimelineZoom();
   bindFxButtons();
-  document.querySelectorAll('[data-track-move]').forEach(button => {
-    button.onclick = () => {
-      const name = button.dataset.trackMove;
-      const buffer = tracks[name];
-      if (!buffer) return;
-      const current = getTrackOffset(name) || 0;
-      const input = window.prompt(t('timeline.moveTrackPrompt', { track: t(stemInfo[name].titleKey), current: formatTimelineTick(current, 0.01) }), String(current));
-      if (input === null) return;
-      const value = Number(input);
+
+  /**
+   * Ouvre un modal intégré pour saisir l'offset horizontal d'une piste.
+   * Reprend exactement la structure et les styles du modal de suppression
+   * de projet (interaction-modal.html : changelog-modal, changelog-dialog,
+   * changelog-header, interaction-content, interaction-input-group,
+   * interaction-actions).
+   * @param {string} name - Nom de la piste
+   */
+  function openTrackOffsetModal(name) {
+    // Ferme tout modal de ce type déjà ouvert
+    const existing = document.querySelector('.track-offset-modal');
+    if (existing) existing.remove();
+
+    const buffer = tracks[name];
+    if (!buffer) return;
+    const current = getTrackOffset(name) || 0;
+    const trackTitle = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+
+    const modal = document.createElement('div');
+    modal.className = 'changelog-modal track-offset-modal';
+    modal.setAttribute('aria-hidden', 'false');
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'changelog-backdrop';
+    backdrop.setAttribute('data-interaction-cancel', '');
+
+    const dialog = document.createElement('section');
+    dialog.className = 'changelog-dialog track-offset-dialog app-modal-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'trackOffsetModalTitle');
+    dialog.setAttribute('aria-describedby', 'trackOffsetDescription');
+
+    const dialogTop = document.createElement('header');
+    dialogTop.className = 'changelog-header';
+
+    const headerDiv = document.createElement('div');
+
+    const eyebrow = document.createElement('p');
+    eyebrow.className = 'eyebrow';
+    eyebrow.textContent = t('timeline.moveTrackEyebrow');
+
+    const title = document.createElement('h2');
+    title.id = 'trackOffsetModalTitle';
+    title.textContent = t('timeline.moveTrack');
+
+    const description = document.createElement('p');
+    description.id = 'trackOffsetDescription';
+    description.textContent = t('timeline.moveTrackPrompt', {
+      track: trackTitle,
+      current: formatTimelineTick(current, 0.01),
+    });
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'changelog-close';
+    closeBtn.setAttribute('data-button-variant', 'modal');
+    closeBtn.setAttribute('data-modal-close', '');
+    closeBtn.setAttribute('aria-label', 'Fermer');
+    closeBtn.setAttribute('title', 'Fermer');
+    closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+
+    const content = document.createElement('div');
+    content.className = 'interaction-content';
+
+    const inputGroup = document.createElement('label');
+    inputGroup.id = 'trackOffsetInputGroup';
+    inputGroup.className = 'interaction-input-group';
+
+    const inputLabel = document.createElement('span');
+    inputLabel.id = 'trackOffsetInputLabel';
+    inputLabel.textContent = t('timeline.moveTrackInput');
+
+    const input = document.createElement('input');
+    input.id = 'trackOffsetInput';
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.maxLength = 120;
+    input.value = String(current);
+
+    inputGroup.append(inputLabel, input);
+    content.append(inputGroup);
+
+    const actions = document.createElement('footer');
+    actions.className = 'interaction-actions';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.setAttribute('data-button-variant', 'modal');
+    cancelBtn.id = 'trackOffsetCancel';
+    cancelBtn.textContent = t('interaction.cancel');
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.setAttribute('data-button-variant', 'primary');
+    confirmBtn.id = 'trackOffsetAccept';
+    confirmBtn.textContent = t('interaction.confirm');
+
+    let closed = false;
+    const closeModal = () => {
+      if (closed) return;
+      closed = true;
+      modal.classList.remove('is-open');
+      modal.setAttribute('aria-hidden', 'true');
+      document.removeEventListener('keydown', onEscape);
+      setTimeout(() => modal.remove(), 240);
+    };
+
+    cancelBtn.onclick = closeModal;
+    confirmBtn.onclick = () => {
+      const value = Number(input.value);
       if (!Number.isFinite(value) || value < 0) return;
       if (setTrackOffset(name, value)) {
         markProjectDirty();
         drawWaveform(name, buffer);
-        status(t('timeline.trackOffsetChanged', { track: t(stemInfo[name].titleKey), offset: formatTimelineTick(getTrackOffset(name) || 0, 0.01) }));
+        status(t('timeline.trackOffsetChanged', {
+          track: trackTitle,
+          offset: formatTimelineTick(getTrackOffset(name) || 0, 0.01),
+        }));
       }
+      closeModal();
+    };
+
+    actions.append(cancelBtn, confirmBtn);
+
+    headerDiv.append(eyebrow, title, description);
+    dialogTop.append(headerDiv, closeBtn);
+    dialog.append(dialogTop, content, actions);
+    modal.append(backdrop, dialog);
+    document.body.append(modal);
+
+    // Animate open
+    requestAnimationFrame(() => {
+      modal.classList.add('is-open');
+    });
+
+    const onEscape = e => { if (e.key === 'Escape') closeModal(); };
+    document.addEventListener('keydown', onEscape);
+
+    backdrop.addEventListener('click', closeModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    closeBtn.addEventListener('click', closeModal);
+
+    input.focus();
+    input.select();
+  }
+
+  document.querySelectorAll('[data-track-move]').forEach(button => {
+    button.onclick = () => {
+      const name = button.dataset.trackMove;
+      openTrackOffsetModal(name);
     };
   });
   updateOutputs();
