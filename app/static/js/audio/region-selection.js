@@ -18,6 +18,7 @@ export function updateRegionSelection(name) {
     region.removeAttribute('aria-label');
     const timeControls = document.querySelector(`[data-selection-time-controls="${name}"]`);
     if (timeControls) timeControls.hidden = true;
+    document.querySelectorAll(`[data-region-trim="${name}"]`).forEach(button => { button.disabled = true; });
     return;
   }
   const { startRatio, endRatio } = timelineSelectionBounds(selection, buffer.duration);
@@ -44,6 +45,7 @@ export function updateRegionSelection(name) {
   const endInput = timeControls?.querySelector('[data-selection-time-boundary="end"]');
   const durationOutput = timeControls?.querySelector('[data-selection-duration]');
   if (timeControls) timeControls.hidden = false;
+  document.querySelectorAll(`[data-region-trim="${name}"]`).forEach(button => { button.disabled = false; });
   if (startInput) {
     startInput.max = String(Math.max(0, selection.endSeconds - 1 / buffer.sampleRate));
     if (document.activeElement !== startInput) startInput.value = selection.startSeconds.toFixed(6);

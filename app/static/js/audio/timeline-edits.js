@@ -1,6 +1,6 @@
 import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt } from '../timeline-units.mjs';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt, trimTimelineRegion } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCrossfades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
@@ -948,4 +948,30 @@ export function getCrossfadeEnvelopeAt(name, time) {
     return 1;
   }
   return 1; // No crossfade active: neutral gain so the track is not muted
+}
+
+/**
+ * Rogner (trim) la sélection active d'une piste par ses bords, sans jamais
+ * modifier le buffer audio d'origine. Met à jour la sélection et l'affichage.
+ * @param {string} name - Nom de la piste
+ * @param {number} leftTrimSeconds - Secondes à rogner à gauche
+ * @param {number} rightTrimSeconds - Secondes à rogner à droite
+ * @returns {boolean} True si le rognage a été appliqué
+ */
+export function trimTimelineSelection(name, leftTrimSeconds = 0, rightTrimSeconds = 0) {
+  const source = timelineBaseBuffers.get(name) || tracks[name];
+  const selection = timelineSelections.get(name);
+  if (!source || !selection) return false;
+  if (leftTrimSeconds < 0 || rightTrimSeconds < 0) return false;
+  const trimmed = trimTimelineRegion(selection.startSeconds, selection.endSeconds, leftTrimSeconds, rightTrimSeconds);
+  timelineSelections.set(name, trimmed);
+  updateRegionSelection(name);
+  renderTimelineFadeHandles(name);
+  markProjectDirty();
+  status(t('timeline.trimRegionDone', {
+    track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+    start: formatTimelineTick(trimmed.startSeconds, 0.000001),
+    end: formatTimelineTick(trimmed.endSeconds, 0.000001),
+  }), true);
+  return true;
 }

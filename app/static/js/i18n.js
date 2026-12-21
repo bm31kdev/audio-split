@@ -712,6 +712,13 @@ const messages = {
     'timeline.moveTrackInput': 'Offset (secondes)',
     'timeline.trackOffsetChanged': 'Offset de {track} réglé à {offset} secondes.',
     'timeline.fadeCurveChanged': 'Courbe de fade de {track} : {curve}.',
+    'timeline.trimRegion': 'Rogner la région de {track}',
+    'timeline.trimRegionShort': 'Rogner',
+    'timeline.trimRegionRequired': 'Sélectionnez une région à rogner.',
+    'timeline.trimRegionDone': 'Région rognée sur {track}, de {start} à {end}.',
+    'timeline.trimModalTitle': 'Rogner la région',
+    'timeline.trimLeftLabel': 'Rogner à gauche (secondes)',
+    'timeline.trimRightLabel': 'Rogner à droite (secondes)',
   },
 
   en: {
@@ -1424,6 +1431,13 @@ const messages = {
     'timeline.moveTrackInput': 'Offset (seconds)',
     'timeline.trackOffsetChanged': '{track} offset set to {offset} seconds.',
     'timeline.fadeCurveChanged': '{track} fade curve set to {curve}.',
+    'timeline.trimRegion': 'Trim region on {track}',
+    'timeline.trimRegionShort': 'Trim',
+    'timeline.trimRegionRequired': 'Select a region to trim.',
+    'timeline.trimRegionDone': 'Region trimmed on {track}, from {start} to {end}.',
+    'timeline.trimModalTitle': 'Trim region',
+    'timeline.trimLeftLabel': 'Trim left (seconds)',
+    'timeline.trimRightLabel': 'Trim right (seconds)',
   },
 
 };

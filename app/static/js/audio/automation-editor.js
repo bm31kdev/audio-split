@@ -1,6 +1,6 @@
 import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime, automationEffectModalInstance, panCurveModalInstance } from '../audio-engine.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints, automationRanges, automationPointsFor } from './automation-model.js';
-import { getTimelineSelection, setTimelineSelection } from './timeline-edits.js';
+import { getTimelineSelection, setTimelineSelection, trimTimelineSelection } from './timeline-edits.js';
 import { drawWaveform } from './waveform-view.js';
 import { timelineSelections } from './timeline-state.js';
 import { addTimelineCutMarker, getTimelineCutMarkers, removeTimelineCutMarker, splitTimelineRegionAtPlayhead } from './timeline-cuts.js';
@@ -315,6 +315,12 @@ export function bindAutomation() {
       }));
     });
   });
+  document.querySelectorAll('[data-region-trim]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.regionTrim;
+      openTrimModal(name);
+    });
+  });
   document.querySelectorAll('[data-selection-all]').forEach(button => {
     button.addEventListener('click', () => {
       const name = button.dataset.selectionAll;
@@ -449,4 +455,157 @@ export function bindAutomation() {
     markProjectDirty();
   });
   bindRegionSelectionHandles();
+}
+
+/**
+ * Ouvre un modal intégré pour rogner la région sélectionnée d'une piste.
+ * Reprend la structure et les styles du modal d'offset de piste
+ * (track-state.js : openTrackOffsetModal).
+ * @param {string} name - Nom de la piste
+ */
+function openTrimModal(name) {
+  const existing = document.querySelector('.trim-modal');
+  if (existing) existing.remove();
+
+  const buffer = tracks[name];
+  const selection = timelineSelections.get(name);
+  if (!buffer || !selection) return;
+
+  const trackTitle = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+
+  const modal = document.createElement('div');
+  modal.className = 'changelog-modal trim-modal';
+  modal.setAttribute('aria-hidden', 'false');
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'changelog-backdrop';
+  backdrop.setAttribute('data-interaction-cancel', '');
+
+  const dialog = document.createElement('section');
+  dialog.className = 'changelog-dialog trim-dialog app-modal-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'trimModalTitle');
+  dialog.setAttribute('aria-describedby', 'trimModalDescription');
+
+  const dialogTop = document.createElement('header');
+  dialogTop.className = 'changelog-header';
+
+  const headerDiv = document.createElement('div');
+
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'eyebrow';
+  eyebrow.textContent = t('timeline.trimModalTitle');
+
+  const title = document.createElement('h2');
+  title.id = 'trimModalTitle';
+  title.textContent = t('timeline.trimRegion', { track: trackTitle });
+
+  const description = document.createElement('p');
+  description.id = 'trimModalDescription';
+  description.textContent = t('timeline.trimRegion', { track: trackTitle });
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'changelog-close';
+  closeBtn.setAttribute('data-button-variant', 'modal');
+  closeBtn.setAttribute('data-modal-close', '');
+  closeBtn.setAttribute('aria-label', t('interaction.close'));
+  closeBtn.title = t('interaction.close');
+  closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+
+  const content = document.createElement('div');
+  content.className = 'interaction-content';
+
+  // Left trim input
+  const leftGroup = document.createElement('label');
+  leftGroup.className = 'interaction-input-group';
+  const leftLabel = document.createElement('span');
+  leftLabel.id = 'trimLeftLabel';
+  leftLabel.textContent = t('timeline.trimLeftLabel');
+  const leftInput = document.createElement('input');
+  leftInput.id = 'trimLeftInput';
+  leftInput.type = 'text';
+  leftInput.autocomplete = 'off';
+  leftInput.maxLength = 120;
+  leftInput.value = '0';
+  leftInput.inputMode = 'decimal';
+  leftGroup.append(leftLabel, leftInput);
+
+  // Right trim input
+  const rightGroup = document.createElement('label');
+  rightGroup.className = 'interaction-input-group';
+  const rightLabel = document.createElement('span');
+  rightLabel.id = 'trimRightLabel';
+  rightLabel.textContent = t('timeline.trimRightLabel');
+  const rightInput = document.createElement('input');
+  rightInput.id = 'trimRightInput';
+  rightInput.type = 'text';
+  rightInput.autocomplete = 'off';
+  rightInput.maxLength = 120;
+  rightInput.value = '0';
+  rightInput.inputMode = 'decimal';
+  rightGroup.append(rightLabel, rightInput);
+
+  content.append(leftGroup, rightGroup);
+
+  const actions = document.createElement('footer');
+  actions.className = 'interaction-actions';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.setAttribute('data-button-variant', 'modal');
+  cancelBtn.id = 'trimCancel';
+  cancelBtn.textContent = t('interaction.cancel');
+
+  const confirmBtn = document.createElement('button');
+  confirmBtn.type = 'button';
+  confirmBtn.setAttribute('data-button-variant', 'primary');
+  confirmBtn.id = 'trimAccept';
+  confirmBtn.textContent = t('interaction.confirm');
+
+  let closed = false;
+  const closeModal = () => {
+    if (closed) return;
+    closed = true;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.removeEventListener('keydown', onEscape);
+    setTimeout(() => modal.remove(), 240);
+  };
+
+  cancelBtn.onclick = closeModal;
+  confirmBtn.onclick = () => {
+    const leftSeconds = Number(leftInput.value);
+    const rightSeconds = Number(rightInput.value);
+    if (!Number.isFinite(leftSeconds) || leftSeconds < 0
+      || !Number.isFinite(rightSeconds) || rightSeconds < 0) return;
+    const regionDuration = selection.endSeconds - selection.startSeconds;
+    if (leftSeconds + rightSeconds >= regionDuration) return; // Ne pas rogner la totalité
+    if (trimTimelineSelection(name, leftSeconds, rightSeconds)) {
+      closeModal();
+    }
+  };
+
+  actions.append(cancelBtn, confirmBtn);
+
+  headerDiv.append(eyebrow, title, description);
+  dialogTop.append(headerDiv, closeBtn);
+  dialog.append(dialogTop, content, actions);
+  modal.append(backdrop, dialog);
+  document.body.append(modal);
+
+  requestAnimationFrame(() => {
+    modal.classList.add('is-open');
+  });
+
+  const onEscape = e => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEscape);
+
+  backdrop.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  closeBtn.addEventListener('click', closeModal);
+
+  leftInput.focus();
+  leftInput.select();
 }

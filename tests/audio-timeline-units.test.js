@@ -326,6 +326,21 @@ test('trims a timeline region by its edges without changing the source duration'
   assert.throws(() => trimTimelineRegion(4, 1, 0, 0), RangeError);
 });
 
+test('trims only the left edge of a region, preserving the right edge', async () => {
+  const { trimTimelineRegion } = await import(unitsUrl.href);
+  assert.deepEqual(trimTimelineRegion(2, 8, 1.5, 0), { startSeconds: 3.5, endSeconds: 8 });
+});
+
+test('trims only the right edge of a region, preserving the left edge', async () => {
+  const { trimTimelineRegion } = await import(unitsUrl.href);
+  assert.deepEqual(trimTimelineRegion(2, 8, 0, 2), { startSeconds: 2, endSeconds: 6 });
+});
+
+test('trimming with zero on both sides returns the same region', async () => {
+  const { trimTimelineRegion } = await import(unitsUrl.href);
+  assert.deepEqual(trimTimelineRegion(1, 5, 0, 0), { startSeconds: 1, endSeconds: 5 });
+});
+
 test('fade curves never create a hole (gain 0) or a peak (gain > 1) inside (0, 1]', async () => {
   const { getFadeCurveProgress } = await import(unitsUrl.href);
   const curves = ['linear', 'exponential', 'equal-power'];
