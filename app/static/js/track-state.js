@@ -161,7 +161,7 @@ export function renderTracks(names, savedControls = {}) {
           </div>
         </div>
       </div>`;
-    return `<article class="track ${name}" data-track="${name}">
+    return `<article class="track ${name}" data-track="${name}" draggable="true">
       <div class="track-heading">
         <div class="track-identity">
           <div class="track-icon">${icon(info.icon)}</div>
@@ -173,6 +173,7 @@ export function renderTracks(names, savedControls = {}) {
           </div>
         </div>
         <div class="track-actions" role="group" aria-label="${trackTitle}">
+          <button type="button" class="audio-button track-drag-handle" data-button-variant="primary" data-button-size="small-icon" data-track-drag-handle="${name}" aria-label="${t('timeline.trackReorderHandle', { track: trackTitle })}" title="${t('timeline.trackReorderHandle', { track: trackTitle })}" tabindex="0" aria-keyshortcuts="ArrowUp ArrowDown">${lucideIcon('grip-vertical', { size: 16 })}</button>
           <div class="track-primary-actions">
             <button type="button" class="track-solo" data-button-variant="primary" data-button-size="compact" data-solo="${name}" aria-pressed="${solo}" aria-label="${soloLabel}" title="${soloLabel}">${t('control.soloShort')}</button>
             <button type="button" class="track-reset" data-button-variant="primary" data-button-size="small-icon" data-track-reset="${name}" aria-label="${t('control.reset', { track: trackTitle })}" title="${t('control.reset', { track: trackTitle })}">${lucideIcon('rotate-ccw', { size: 17 })}</button>
@@ -359,9 +360,218 @@ export function renderTracks(names, savedControls = {}) {
       openTrackOffsetModal(name);
     };
   });
+  bindTrackReorder();
   updateOutputs();
   syncSoloTrackStyles();
 }
 
+// Drop indicator line reused across renders (stored at module scope so drag
+// event closures always see the current DOM node).
+let dragLine = null;
+
+// Drag state shared between per-track events (re-bound each render) and
+// parent-level dragover/drop events (bound once), so re-renders don't break
+// the closures.
+let draggedName = null;
+let dragIndex = -1;
+
+/**
+ * Reorder the displayed tracks to the given array of track names.
+ * Preserves per-track state (controls, offsets, fades, selections, automation)
+ * because everything is keyed by track name, not by display order.
+ * @param {string[]} newNames - Track names in the new display order
+ * @param {string} [movedTrackName] - Name of the track that was moved (for announcements)
+ * @returns {boolean} True if the order actually changed
+ */
+export function reorderTracks(newNames, movedTrackName = null) {
+  if (!Array.isArray(newNames) || newNames.length < 2) return false;
+  const currentNames = Object.keys(tracks);
+  if (currentNames.length !== newNames.length) return false;
+  if (JSON.stringify(currentNames) === JSON.stringify(newNames)) return false;
+
+  // Validate that every name refers to a loaded track.
+  if (!newNames.every((name) => Object.prototype.hasOwnProperty.call(tracks, name))) return false;
+
+  // Determine which track moved and its previous/new positions.
+  let movedTrack = movedTrackName;
+  let fromIndex = -1;
+  let toIndex = -1;
+
+  if (!movedTrack) {
+    for (let i = 0; i < currentNames.length; i += 1) {
+      if (currentNames[i] !== newNames[i]) {
+        fromIndex = i;
+        movedTrack = currentNames[i];
+        break;
+      }
+    }
+    for (let i = 0; i < newNames.length; i += 1) {
+      if (newNames[i] === movedTrack) {
+        toIndex = i;
+        break;
+      }
+    }
+  } else {
+    fromIndex = currentNames.indexOf(movedTrack);
+    toIndex = newNames.indexOf(movedTrack);
+  }
+
+  // Snapshot per-track controls before re-render so volume/pan/mute/solo travel with the track.
+  const savedControls = snapshotTrackControls(currentNames);
+
+  // Rebuild the tracks object in the new order (same object reference, new key order).
+  const orderedTracks = {};
+  for (const name of newNames) {
+    orderedTracks[name] = tracks[name];
+  }
+  Object.keys(tracks).forEach((key) => { delete tracks[key]; });
+  Object.assign(tracks, orderedTracks);
+
+  // Re-render the track list with preserved controls and re-bind everything.
+  renderTracks(newNames, savedControls);
+
+  markProjectDirty();
+
+  // Accessible announcement for keyboard / screen readers.
+  if (movedTrack && fromIndex >= 0 && toIndex >= 0 && fromIndex !== toIndex) {
+    const trackTitle = t(stemInfo[movedTrack]?.titleKey || movedTrack);
+    status(t('timeline.trackMovedFromTo', {
+      track: trackTitle,
+      from: fromIndex + 1,
+      to: toIndex + 1,
+    }));
+  }
+
+  return true;
+}
+
+/**
+ * Bind drag-and-drop reordering and keyboard move controls on track rows.
+ * Called at the end of renderTracks so it always targets the live DOM.
+ */
+function bindTrackReorder() {
+  const tracksRoot = $('#tracks');
+  if (!tracksRoot) return;
+
+  // Create (or reuse) the drop indicator line at module scope so drag
+  // event closures always see the current DOM node.
+  if (!dragLine || !dragLine.isConnected) {
+    dragLine = document.createElement('div');
+    dragLine.className = 'track-drop-line';
+    dragLine.hidden = true;
+    tracksRoot.append(dragLine);
+  }
+
+  // Per-track drag events: re-bound on every render because track rows are recreated.
+  tracksRoot.querySelectorAll('[data-track]').forEach((track, index) => {
+    const name = track.dataset.track;
+    track.draggable = true;
+
+    track.addEventListener('dragstart', (event) => {
+      draggedName = name;
+      dragIndex = index;
+      track.classList.add('is-dragging');
+      event.dataTransfer.setData('text/plain', name);
+      event.dataTransfer.effectAllowed = 'move';
+    });
+
+    track.addEventListener('dragend', () => {
+      track.classList.remove('is-dragging');
+      dragLine.hidden = true;
+      draggedName = null;
+      dragIndex = -1;
+    });
+  });
+
+  // Parent-level drag events: bound only once (they survive re-renders).
+  if (tracksRoot._reorderBound) {
+    // Still (re)bind keyboard handlers on drag handles, as they are recreated.
+    bindTrackReorderKeyboard(tracksRoot);
+    return;
+  }
+  tracksRoot._reorderBound = true;
+
+  tracksRoot.addEventListener('dragover', (event) => {
+    if (!draggedName) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+
+    const target = event.target.closest('[data-track]');
+    if (!target || target.dataset.track === draggedName) {
+      dragLine.hidden = true;
+      return;
+    }
+
+    const rect = target.getBoundingClientRect();
+    const isUpperHalf = event.clientY < rect.top + rect.height / 2;
+    const currentOrder = [...tracksRoot.querySelectorAll('[data-track]')].map((t) => t.dataset.track);
+    const targetIndex = currentOrder.indexOf(target.dataset.track);
+    const insertIndex = isUpperHalf ? targetIndex : targetIndex + 1;
+
+    const targetEl = tracksRoot.children[insertIndex] || null;
+    if (targetEl) {
+      tracksRoot.insertBefore(dragLine, targetEl);
+    } else {
+      tracksRoot.appendChild(dragLine);
+    }
+    dragLine.hidden = false;
+  });
+
+  tracksRoot.addEventListener('drop', (event) => {
+    event.preventDefault();
+    if (!draggedName) return;
+    dragLine.hidden = true;
+
+    const currentOrder = [...tracksRoot.querySelectorAll('[data-track]')].map((t) => t.dataset.track);
+    let insertIndex = currentOrder.indexOf(draggedName);
+
+    const target = event.target.closest('[data-track]');
+    if (target && target.dataset.track !== draggedName) {
+      const rect = target.getBoundingClientRect();
+      const isUpperHalf = event.clientY < rect.top + rect.height / 2;
+      const targetIndex = currentOrder.indexOf(target.dataset.track);
+      insertIndex = isUpperHalf ? targetIndex : targetIndex + 1;
+    }
+
+    // Build the new order: remove the dragged track, insert at the target position.
+    const newOrder = [...currentOrder];
+    newOrder.splice(dragIndex, 1);
+    newOrder.splice(insertIndex, 0, draggedName);
+
+    reorderTracks(newOrder, draggedName);
+  });
+
+  bindTrackReorderKeyboard(tracksRoot);
+}
+
+/**
+ * Bind keyboard move (ArrowUp/ArrowDown) on drag handles.
+ * Re-bound on every render because drag handles are recreated.
+ */
+function bindTrackReorderKeyboard(tracksRoot) {
+  tracksRoot.querySelectorAll('[data-track-drag-handle]').forEach((handle) => {
+    handle.addEventListener('keydown', (event) => {
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const track = handle.closest('[data-track]');
+      if (!track) return;
+      const name = track.dataset.track;
+      const currentOrder = Object.keys(tracks);
+      const index = currentOrder.indexOf(name);
+      if (index < 0) return;
+
+      const newIndex = event.key === 'ArrowUp' ? index - 1 : index + 1;
+      if (newIndex < 0 || newIndex >= currentOrder.length) return;
+
+      const newOrder = [...currentOrder];
+      newOrder.splice(index, 1);
+      newOrder.splice(newIndex, 0, name);
+
+      reorderTracks(newOrder, name);
+    });
+  });
+}
 
 // Stop all live nodes together because every stem starts at the same audio clock time.

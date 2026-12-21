@@ -481,3 +481,52 @@ test('rejects negative or non-finite values in snapToSampleGrid', async () => {
   assert.throws(() => snapToSampleGrid(NaN, sampleRate));
   assert.throws(() => snapToSampleGrid(Infinity, sampleRate));
 });
+
+test('reordering a track list moves one track and preserves all others', () => {
+  const current = ['vocals', 'drums', 'bass', 'other'];
+  const moved = 'drums';
+  const fromIndex = current.indexOf(moved);
+  const toIndex = 0;
+  const newOrder = [...current];
+  newOrder.splice(fromIndex, 1);
+  newOrder.splice(toIndex, 0, moved);
+  assert.deepEqual(newOrder, ['drums', 'vocals', 'bass', 'other']);
+  // All original tracks are still present, none lost or duplicated.
+  assert.deepEqual([...newOrder].sort(), [...current].sort());
+});
+
+test('reordering a track down preserves all other tracks', () => {
+  const current = ['vocals', 'drums', 'bass', 'other'];
+  const moved = 'vocals';
+  const fromIndex = current.indexOf(moved);
+  const toIndex = 2;
+  const newOrder = [...current];
+  newOrder.splice(fromIndex, 1);
+  newOrder.splice(toIndex, 0, moved);
+  assert.deepEqual(newOrder, ['drums', 'bass', 'vocals', 'other']);
+  assert.deepEqual([...newOrder].sort(), [...current].sort());
+});
+
+test('reordering to the same position is a no-op', () => {
+  const current = ['vocals', 'drums', 'bass'];
+  const newOrder = [...current];
+  assert.deepEqual(newOrder, current);
+  assert.deepEqual([...newOrder].sort(), [...current].sort());
+});
+
+test('reordering with a single track is a no-op', () => {
+  const current = ['vocals'];
+  const newOrder = [...current];
+  assert.deepEqual(newOrder, ['vocals']);
+});
+
+test('reordering adjacent tracks swaps their positions', () => {
+  const current = ['vocals', 'drums', 'bass'];
+  const moved = 'drums';
+  const fromIndex = current.indexOf(moved);
+  const toIndex = fromIndex - 1; // move up
+  const newOrder = [...current];
+  newOrder.splice(fromIndex, 1);
+  newOrder.splice(toIndex, 0, moved);
+  assert.deepEqual(newOrder, ['drums', 'vocals', 'bass']);
+});

@@ -25,6 +25,7 @@ const icons = {
   'volume-x': '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   'rotate-ccw': '<path d="M3 2v6h6"/><path d="M3.05 13A9 9 0 1 0 5.64 5.64L3 8"/>',
   'sliders-horizontal': '<path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3"/><path d="M2 14h4m4-6h4m4 8h4"/>',
+  'grip-vertical': '<path d="M9 12h.01M9 16h.01M9 20h.01M15 12h.01M15 16h.01M15 20h.01M5 12h.01M5 16h.01M5 20h.01M21 12h.01M21 16h.01M21 20h.01"/>',
 };
 
 export function lucideIcon(name, { className = '', size = 24 } = {}) {

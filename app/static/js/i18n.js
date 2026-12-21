@@ -725,6 +725,11 @@ const messages = {
     'timeline.rippleDeleteDone': 'Région supprimée sur {track}, les régions suivantes décalées de {delta} secondes.',
     'timeline.ripplePreview': 'Supprimer cette région décalera les régions suivantes de {delta} secondes.',
     'timeline.rippleDeleteConfirm': 'Supprimer avec décalage ?',
+    'timeline.trackReorderHandle': 'Poignée de réordonnancement de {track}',
+    'timeline.trackMoveUp': 'Déplacer {track} vers le haut',
+    'timeline.trackMoveDown': 'Déplacer {track} vers le bas',
+    'timeline.trackReordered': 'Piste {track} déplacée à la position {position}.',
+    'timeline.trackMovedFromTo': 'Piste {track} déplacée de la position {from} à la position {to}.',
   },
 
   en: {
@@ -1424,7 +1429,7 @@ const messages = {
     'timeline.fadeOutValue': 'Fade-out duration: {duration} seconds',
     'timeline.fadeOutChanged': '{track} fade-out set to {duration} seconds.',
     'curve.linear': 'Linear',
-    'curve.exponential': 'Exponential',
+    'curve.exponential': 'Exponentiawdwl',
     'curve.equal-power': 'Equal Power',
     'timeline.curveModal.title': 'Curve',
     'timeline.curveModal.eyebrowFade': 'FADE',
@@ -1450,6 +1455,11 @@ const messages = {
     'timeline.rippleDeleteDone': 'Region deleted on {track}, following regions shifted by {delta} seconds.',
     'timeline.ripplePreview': 'Deleting this region will shift following regions by {delta} seconds.',
     'timeline.rippleDeleteConfirm': 'Delete with ripple?',
+    'timeline.trackReorderHandle': 'Reorder handle for {track}',
+    'timeline.trackMoveUp': 'Move {track} up',
+    'timeline.trackMoveDown': 'Move {track} down',
+    'timeline.trackReordered': 'Track {track} moved to position {position}.',
+    'timeline.trackMovedFromTo': 'Track {track} moved from position {from} to position {to}.',
   },
 
 };
