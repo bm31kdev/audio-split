@@ -1,9 +1,9 @@
-const pageRoutes = { home: '/', projects: '/projects', studio: '/studio', settings: '/settings' };
+const pageRoutes = { home: '/', projects: '/projects', studio: '/studio', settings: '/settings', releases: '/releases' };
 
 export function createLocationRouting(location, history) {
   function pageFromLocation() {
     const hashPage = location.hash.replace(/^#/, '').split('/')[0];
-    if (['home', 'projects', 'studio', 'settings'].includes(hashPage)) return hashPage;
+    if (['home', 'projects', 'studio', 'settings', 'releases'].includes(hashPage)) return hashPage;
     if (/^\/studio\/[^/]+$/.test(location.pathname)) return 'studio';
     if (/^\/projects\/[^/]+$/.test(location.pathname)) return 'projects';
     return Object.entries(pageRoutes).find(([, route]) => route === location.pathname)?.[0] || 'projects';

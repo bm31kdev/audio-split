@@ -122,10 +122,3 @@ export function createShortcutsModal(trigger) {
   return { close: animated.close };
 }
 
-/** Open the complete 1.6.0 notes from Settings. */
-export function createReleaseDetailsModal(trigger) {
-  const modal = document.querySelector('#releaseDetailsModal');
-  const animated = createAnimatedModal(modal, '.release-details-close', trigger);
-  trigger.onclick = animated.show;
-  return { open: animated.show, close: animated.close };
-}

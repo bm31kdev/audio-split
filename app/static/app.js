@@ -1,5 +1,5 @@
 import { $, tracks, automationByTrack, automationLanesForTrack, effectDefaults, MAX_DECODED_STEM_BYTES, effectsByTrack, audioCtx, autosaveNotice, clockTime, status, ensureAudioContext, getAudioContext, settings, updateLiveMix, updateOutputs, formatTime, tickStep, disposeTrackNodes, drawWaveform, stemInfo, icon, speakerIcon, playIcon, pauseIcon, setTransportState, setPlaybackLabel, automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation, bindTrackTimelineZoom, fxModalInstance, setFxModal, panCurveModalInstance, setPanCurveModal, setAutomationEffectModal, removeTrackEffect, rebuildPlaybackGraph, bindFxButtons, getSaturationTarget, getWidthTarget, timelineDuration, updatePlayheads, seekMix, seekFromPlayhead, bindPlayheadSeeking, startPlaybackSources, animatePlayheads, stop, playMix, playing, paused, playStartedAt, playheadOffset, apiJson, updateTaskNotice, generateAutomationCurvePoints, updateSmoothingGraph, restoreTimelineFades, restoreTimelineSilenceRanges } from './js/audio-engine.js';
-import { createAutomationEffectModal, createCurveResetModal, createFxModal, createInteractionModal, createKeyModal, createLanguageModal, createMusicAnalysisModal, createPanCurveModal, createReleaseDetailsModal, createShortcutsModal, createTransformModal, mountModalComponents } from './js/modal-manager.js';
+import { createAutomationEffectModal, createCurveResetModal, createFxModal, createInteractionModal, createKeyModal, createLanguageModal, createMusicAnalysisModal, createPanCurveModal, createShortcutsModal, createTransformModal, mountModalComponents } from './js/modal-manager.js';
 import { applyTranslations, onLanguageChange, getLanguage, t } from './js/i18n.js';
 import { libraryLabels } from './js/library-text.js';
 import { mountButtonComponent } from './js/button-component.js';
@@ -122,7 +122,7 @@ const initializeModalComponents = createModalSetup({
     setAutomationEffectModal, createCurveResetModal, automationLanesForTrack,
     resetTrackCurves, t, createKeyModal, musicalKeys, chooseTargetKey,
     setTransformInputs, createLanguageModal, createShortcutsModal,
-    bindDiagnosticsButton, createReleaseDetailsModal,
+    bindDiagnosticsButton,
     createInteractionModal, getInteractionModal, getLanguage, showAppPage, apiJson, libraryLabels,
     renderLibrary, refreshLibrary, saveCurrentProject, openProjectSavePanel,
     bindFxButtons, userFacingError, StudioUiError, reportBrowserError, updateTaskNotice,
@@ -212,11 +212,11 @@ document.addEventListener('keydown', event => {
 });
 const { pageFromLocation, projectIdFromLocation, navigateToPage, navigateToProject } = createLocationRouting(location, history);
 function showAppPage(page, { updateHash = true, updateUrl = updateHash, replace = false, allowEmptyStudio = false } = {}) {
-  const requested = ['home', 'projects', 'studio', 'settings'].includes(page) ? page : 'projects';
+  const requested = ['home', 'projects', 'studio', 'settings', 'releases'].includes(page) ? page : 'projects';
   // Audio buffers only live in memory. After a browser reload, never reveal an empty studio shell.
   const emptyStudio = requested === 'studio' && !Object.keys(tracks).length && !allowEmptyStudio;
   const target = emptyStudio ? 'projects' : requested;
-  const pageVisibility = { home: '#homePage', studio: '#studioPage', projects: '#libraryModal', settings: '#settingsPage' };
+  const pageVisibility = { home: '#homePage', studio: '#studioPage', projects: '#libraryModal', settings: '#settingsPage', releases: '#releasesPage' };
   Object.entries(pageVisibility).forEach(([pageName, selector]) => {
     const pageElement = $(selector);
     if (!pageElement) return;
@@ -237,7 +237,9 @@ function showAppPage(page, { updateHash = true, updateUrl = updateHash, replace 
   }
 }
 $('#settingsButton').dataset.page = 'settings';
-document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', async () => {
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-page]');
+  if (!button) return;
   const page = button.dataset.page;
   if (page === 'studio' && !Object.keys(tracks).length) {
     showAppPage('home');
@@ -250,7 +252,7 @@ document.querySelectorAll('[data-page]').forEach(button => button.addEventListen
     return;
   }
   showAppPage(page);
-}));
+});
 function markProjectDirty() { window.dispatchEvent(new Event('audiosplit:project-dirty')); }
 window.addEventListener('audiosplit:project-dirty', () => {
   if (!activeProjectId && !currentJobId) return;

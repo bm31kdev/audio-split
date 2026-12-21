@@ -21,7 +21,7 @@ export async function loadComponent(name) {
 
 /** Mount modal fragments and the separately routed Settings page. */
 export async function mountModalComponents(root) {
-  const [fxModal, languageModal, libraryModal, interactionModal, keyModal, panCurvesModal, automationEffectModal, musicAnalysisModal, releaseDetailsModal, shortcutsModal, spatialModal, refineModal, smoothTracksModal, curveResetModal, settingsPage] = await Promise.all([
+  const [fxModal, languageModal, libraryModal, interactionModal, keyModal, panCurvesModal, automationEffectModal, musicAnalysisModal, shortcutsModal, spatialModal, refineModal, smoothTracksModal, curveResetModal, settingsPage] = await Promise.all([
     loadComponent('fx-modal.html'),
     loadComponent('language-modal.html'),
     loadComponent('library-modal.html'),
@@ -30,7 +30,6 @@ export async function mountModalComponents(root) {
     loadComponent('pan-curves-modal.html'),
     loadComponent('automation-effect-modal.html'),
     loadComponent('music-analysis-modal.html'),
-    loadComponent('release-details-modal.html'),
     loadComponent('shortcuts-modal.html'),
     loadComponent('spatial-modal.html'),
     loadComponent('refine-modal.html'),
@@ -39,7 +38,7 @@ export async function mountModalComponents(root) {
     loadComponent('settings-page.html'),
   ]);
   document.querySelector('#settingsPageContent').innerHTML = settingsPage;
-  root.innerHTML = `${fxModal}${languageModal}${libraryModal}${interactionModal}${keyModal}${panCurvesModal}${automationEffectModal}${musicAnalysisModal}${releaseDetailsModal}${shortcutsModal}${spatialModal}${refineModal}${smoothTracksModal}${curveResetModal}`;
+  root.innerHTML = `${fxModal}${languageModal}${libraryModal}${interactionModal}${keyModal}${panCurvesModal}${automationEffectModal}${musicAnalysisModal}${shortcutsModal}${spatialModal}${refineModal}${smoothTracksModal}${curveResetModal}`;
 }
 
 /**
