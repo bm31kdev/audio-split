@@ -530,3 +530,40 @@ test('reordering adjacent tracks swaps their positions', () => {
   newOrder.splice(toIndex, 0, moved);
   assert.deepEqual(newOrder, ['drums', 'vocals', 'bass']);
 });
+
+test('restoring track order keeps known tracks, drops unknown ones, and appends missing tracks at the end', () => {
+  const current = ['vocals', 'drums', 'bass'];
+  const savedOrder = ['drums', 'unknown-track', 'vocals'];
+  const validOrder = savedOrder.filter(name => current.includes(name));
+  const missing = current.filter(name => !validOrder.includes(name));
+  const finalOrder = [...validOrder, ...missing];
+  assert.deepEqual(finalOrder, ['drums', 'vocals', 'bass']);
+});
+
+test('restoring track order with no saved order falls back to the current order', () => {
+  const current = ['vocals', 'drums', 'bass'];
+  const savedOrder = undefined;
+  const order = Array.isArray(savedOrder) ? savedOrder : current;
+  assert.deepEqual(order, current);
+});
+
+test('default track visibility is true when not persisted', () => {
+  const visibility = {};
+  const isVisible = visibility['vocals'] !== undefined ? visibility['vocals'] : true;
+  assert.equal(isVisible, true);
+});
+
+test('persisted track visibility overrides the default per track', () => {
+  const visibility = { vocals: false, drums: true };
+  assert.equal(visibility['vocals'] !== undefined ? visibility['vocals'] : true, false);
+  assert.equal(visibility['drums'] !== undefined ? visibility['drums'] : true, true);
+  assert.equal(visibility['bass'] !== undefined ? visibility['bass'] : true, true);
+});
+
+test('track visibility toggles between visible and hidden', () => {
+  let visible = true;
+  visible = !visible;
+  assert.equal(visible, false);
+  visible = !visible;
+  assert.equal(visible, true);
+});

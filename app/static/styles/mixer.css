@@ -20,6 +20,9 @@
 .transport { display: flex; gap: 8px; }
 .transport-group { display: flex; flex: 0 0 auto; align-items: center; }
 .transport button { width: 38px; height: 38px; padding: 0; border-radius: 11px; }
+.transport button[hidden],
+.transport .show-all-tracks[hidden],
+#showAllTracksButton[hidden] { display: none; }
 .transport svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .history-controls button { width: 38px; height: 38px; padding: 0; border-radius: 11px; }
 .history-controls svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -487,6 +490,21 @@
 }
 .track-drag-handle:active {
   cursor: grabbing;
+}
+
+.track.is-hidden,
+.track[hidden] {
+  display: none;
+}
+
+.track-actions button.track-visibility.audio-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border-radius: 9px;
 }
 
 /* Ligne de dépôt visuelle pendant le drag d'une piste */

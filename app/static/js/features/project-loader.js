@@ -4,6 +4,7 @@ import {
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
   autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets,
 } from '../audio-engine.js';
+import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton } from '../track-state.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';
@@ -80,6 +81,22 @@ export function createProjectLoader({ state, deps }) {
       $('#fileName').textContent = state.currentSourceName;
       $('#projectNameInput').value = project.name;
       renderTracks(project.stems, project.settings || {});
+      // Restaure l'ordre des pistes (rétrocompatible : project.stems si trackOrder absent).
+      const savedOrder = Array.isArray(project.trackOrder) ? project.trackOrder : project.stems;
+      const validOrder = savedOrder.filter(name => Object.prototype.hasOwnProperty.call(tracks, name));
+      const missing = Object.keys(tracks).filter(name => !validOrder.includes(name));
+      const finalOrder = [...validOrder, ...missing];
+      if (JSON.stringify(Object.keys(tracks)) !== JSON.stringify(finalOrder)) {
+        reorderTracks(finalOrder, null, { silent: true });
+      }
+      // Restaure la visibilité des pistes (toutes visibles par défaut si absent).
+      const visibility = project.trackVisibility || {};
+      Object.keys(tracks).forEach(name => {
+        setTrackVisibility(name, visibility[name] !== undefined ? visibility[name] : true);
+        const el = document.querySelector(`[data-track="${name}"]`);
+        if (el) el.classList.toggle('is-hidden', !isTrackVisible(name));
+      });
+      updateShowAllTracksButton();
       $('#mixer').classList.remove('hidden');
       $('#exportButton').disabled = false;
       setTransportState();

@@ -5,6 +5,129 @@ import { formatTimelineTick } from './timeline-units.mjs';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
 
+// Visibilité des pistes (état purement visuel : l'audio continue de jouer).
+export const trackVisibility = new Map();
+
+function findTrackElement(name) {
+  return [...document.querySelectorAll('[data-track]')].find((el) => el.dataset.track === name) || null;
+}
+
+function findTrackVisibilityButton(name) {
+  return [...document.querySelectorAll('[data-track-visible]')].find((el) => el.dataset.trackVisible === name) || null;
+}
+
+function syncTrackVisibilityDom(name, visible) {
+  const next = Boolean(visible);
+  const trackEl = findTrackElement(name);
+  if (trackEl) {
+    trackEl.classList.toggle('is-hidden', !next);
+    trackEl.hidden = !next;
+  }
+  const btn = findTrackVisibilityButton(name);
+  if (btn) {
+    const trackTitle = t(stemInfo[name]?.titleKey || name);
+    const label = t(next ? 'timeline.trackHide' : 'timeline.trackShow', { track: trackTitle });
+    btn.setAttribute('aria-pressed', String(next));
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = lucideIcon(next ? 'eye' : 'eye-off', { size: 16 });
+  }
+}
+
+export function isTrackVisible(name) {
+  return trackVisibility.get(name) !== false;
+}
+
+export function setTrackVisibility(name, visible = true, { announce = false, markDirty = false } = {}) {
+  const next = Boolean(visible);
+  trackVisibility.set(name, next);
+  syncTrackVisibilityDom(name, next);
+  if (markDirty) markProjectDirty();
+  if (announce) {
+    const trackTitle = t(stemInfo[name]?.titleKey || name);
+    status(t('timeline.trackVisibilityChanged', {
+      track: trackTitle,
+      state: next ? t('timeline.trackVisibilityVisible') : t('timeline.trackVisibilityHidden'),
+    }));
+  }
+  updateShowAllTracksButton();
+  return next;
+}
+
+/**
+ * Réaffiche toutes les pistes actuellement masquées en une seule fois.
+ * Met à jour l'état de visibilité, l'ARIA, l'icône et la classe .is-hidden de
+ * chaque piste concernée, puis rafraîchit le bouton global à côté du bouton
+ * lecture.
+ */
+export function showAllTracks() {
+  let count = 0;
+  const candidateNames = new Set([
+    ...Object.keys(tracks),
+    ...trackVisibility.keys(),
+    ...[...document.querySelectorAll('[data-track]')].map((el) => el.dataset.track).filter(Boolean),
+  ]);
+
+  for (const name of candidateNames) {
+    const isHiddenInMap = trackVisibility.get(name) === false;
+    const trackEl = findTrackElement(name);
+    const isHiddenInDom = Boolean(trackEl && (trackEl.classList.contains('is-hidden') || trackEl.hidden));
+    if (isHiddenInMap || isHiddenInDom) {
+      trackVisibility.set(name, true);
+      syncTrackVisibilityDom(name, true);
+      count += 1;
+    }
+  }
+
+  if (count > 0) {
+    markProjectDirty();
+    status(t('timeline.showAllTracksAnnounced'));
+  }
+  updateShowAllTracksButton();
+}
+
+/**
+ * Affiche ou cache le bouton global "Réafficher toutes les pistes" selon
+ * qu'il reste au moins une piste masquée.
+ */
+export function updateShowAllTracksButton() {
+  const button = $('#showAllTracksButton') || document.getElementById('showAllTracksButton');
+  if (!button) return;
+
+  let hasHiddenTrack = false;
+  for (const visible of trackVisibility.values()) {
+    if (visible === false) {
+      hasHiddenTrack = true;
+      break;
+    }
+  }
+  if (!hasHiddenTrack) {
+    hasHiddenTrack = [...document.querySelectorAll('[data-track]')].some(
+      (el) => el.classList.contains('is-hidden') || el.hidden
+    );
+  }
+
+  button.hidden = !hasHiddenTrack;
+  button.style.display = hasHiddenTrack ? '' : 'none';
+}
+
+/**
+ * Lie le clic du bouton global à côté du bouton lecture.
+ * Appelé une fois au chargement du module (le bouton est présent dans index.html).
+ */
+function bindShowAllTracksButton() {
+  const button = $('#showAllTracksButton') || document.getElementById('showAllTracksButton');
+  if (!button) return;
+  updateShowAllTracksButton();
+  if (button._showAllBound) return;
+  button._showAllBound = true;
+  button.addEventListener('click', () => {
+    showAllTracks();
+  });
+}
+
+bindShowAllTracksButton();
+
 export function snapshotTrackControls(names) {
   return Object.fromEntries(names.map((name) => {
     const volume = document.querySelector(`[data-control="${name}"][data-param="volume"]`);
@@ -81,8 +204,11 @@ export function savePayload() {
     timelineFades: getTimelineFades(),
     timelineSilenceRanges: getTimelineSilenceRanges(),
     timelineOffsets: Object.fromEntries([...trackOffsets]),
+    trackOrder: names,
+    trackVisibility: Object.fromEntries(names.map(name => [name, isTrackVisible(name)])),
   };
 }
+
 function syncSoloTrackStyles() {
   const soloTracks = new Set([...document.querySelectorAll('[data-solo][aria-pressed="true"]')].map(button => button.dataset.solo));
   document.querySelectorAll('[data-track]').forEach(track => {
@@ -130,6 +256,7 @@ export function renderTracks(names, savedControls = {}) {
   $('#tracks').innerHTML = names.map((name) => {
     const info = stemInfo[name], trackTitle = t(info.titleKey), trackDetail = t(info.detailKey), saved = savedControls[name] || {};
     const volume = saved.volume ?? 100, pan = saved.pan ?? 0, muted = saved.muted ?? false, solo = saved.solo ?? false;
+    const visible = isTrackVisible(name);
     const soloLabel = t(solo ? 'control.unsolo' : 'control.solo', { track: trackTitle });
     const muteLabel = t(muted ? 'control.unmute' : 'control.mute', { track: trackTitle });
     const automation = `
@@ -161,7 +288,7 @@ export function renderTracks(names, savedControls = {}) {
           </div>
         </div>
       </div>`;
-    return `<article class="track ${name}" data-track="${name}" draggable="true">
+    return `<article class="track ${name} ${!visible ? 'is-hidden' : ''}" data-track="${name}" draggable="true" ${!visible ? 'hidden' : ''}>
       <div class="track-heading">
         <div class="track-identity">
           <div class="track-icon">${icon(info.icon)}</div>
@@ -179,6 +306,7 @@ export function renderTracks(names, savedControls = {}) {
             <button type="button" class="track-reset" data-button-variant="primary" data-button-size="small-icon" data-track-reset="${name}" aria-label="${t('control.reset', { track: trackTitle })}" title="${t('control.reset', { track: trackTitle })}">${lucideIcon('rotate-ccw', { size: 17 })}</button>
             <button type="button" class="fx-button" data-button-variant="primary" data-button-size="fx" data-fx="${name}" aria-label="${t('fx.open', { track: trackTitle })}" title="${t('fx.open', { track: trackTitle })}">Fx</button>
           <button type="button" class="track-move" data-button-variant="primary" data-button-size="small-icon" data-track-move="${name}" aria-label="${t('timeline.moveTrack', { track: trackTitle })}" title="${t('timeline.moveTrack', { track: trackTitle })}">${lucideIcon('sliders-horizontal', { size: 17 })}</button>
+          <button type="button" class="audio-button track-visibility" data-button-variant="primary" data-button-size="small-icon" data-track-visible="${name}" aria-pressed="${visible}" aria-label="${visible ? t('timeline.trackHide', { track: trackTitle }) : t('timeline.trackShow', { track: trackTitle })}" title="${visible ? t('timeline.trackHide', { track: trackTitle }) : t('timeline.trackShow', { track: trackTitle })}">${lucideIcon(visible ? 'eye' : 'eye-off', { size: 16 })}</button>
           </div>
           <div class="track-quick-controls">
             <button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button>
@@ -207,16 +335,7 @@ export function renderTracks(names, savedControls = {}) {
   bindTrackTimelineZoom();
   bindFxButtons();
 
-  /**
-   * Ouvre un modal intégré pour saisir l'offset horizontal d'une piste.
-   * Reprend exactement la structure et les styles du modal de suppression
-   * de projet (interaction-modal.html : changelog-modal, changelog-dialog,
-   * changelog-header, interaction-content, interaction-input-group,
-   * interaction-actions).
-   * @param {string} name - Nom de la piste
-   */
   function openTrackOffsetModal(name) {
-    // Ferme tout modal de ce type déjà ouvert
     const existing = document.querySelector('.track-offset-modal');
     if (existing) existing.remove();
 
@@ -338,7 +457,6 @@ export function renderTracks(names, savedControls = {}) {
     modal.append(backdrop, dialog);
     document.body.append(modal);
 
-    // Animate open
     requestAnimationFrame(() => {
       modal.classList.add('is-open');
     });
@@ -360,39 +478,34 @@ export function renderTracks(names, savedControls = {}) {
       openTrackOffsetModal(name);
     };
   });
+  document.querySelectorAll('[data-track-visible]').forEach(button => {
+    button.onclick = () => {
+      const name = button.dataset.trackVisible;
+      const next = !isTrackVisible(name);
+      setTrackVisibility(name, next, { announce: true, markDirty: true });
+    };
+  });
   bindTrackReorder();
+  bindShowAllTracksButton();
+  updateShowAllTracksButton();
   updateOutputs();
   syncSoloTrackStyles();
 }
 
-// Drop indicator line reused across renders (stored at module scope so drag
-// event closures always see the current DOM node).
 let dragLine = null;
-
-// Drag state shared between per-track events (re-bound each render) and
-// parent-level dragover/drop events (bound once), so re-renders don't break
-// the closures.
 let draggedName = null;
 let dragIndex = -1;
 
-/**
- * Reorder the displayed tracks to the given array of track names.
- * Preserves per-track state (controls, offsets, fades, selections, automation)
- * because everything is keyed by track name, not by display order.
- * @param {string[]} newNames - Track names in the new display order
- * @param {string} [movedTrackName] - Name of the track that was moved (for announcements)
- * @returns {boolean} True if the order actually changed
- */
-export function reorderTracks(newNames, movedTrackName = null) {
+export function reorderTracks(newNames, movedTrackName = null, options = {}) {
   if (!Array.isArray(newNames) || newNames.length < 2) return false;
   const currentNames = Object.keys(tracks);
   if (currentNames.length !== newNames.length) return false;
   if (JSON.stringify(currentNames) === JSON.stringify(newNames)) return false;
 
-  // Validate that every name refers to a loaded track.
   if (!newNames.every((name) => Object.prototype.hasOwnProperty.call(tracks, name))) return false;
 
-  // Determine which track moved and its previous/new positions.
+  const silent = options.silent === true;
+
   let movedTrack = movedTrackName;
   let fromIndex = -1;
   let toIndex = -1;
@@ -416,10 +529,8 @@ export function reorderTracks(newNames, movedTrackName = null) {
     toIndex = newNames.indexOf(movedTrack);
   }
 
-  // Snapshot per-track controls before re-render so volume/pan/mute/solo travel with the track.
   const savedControls = snapshotTrackControls(currentNames);
 
-  // Rebuild the tracks object in the new order (same object reference, new key order).
   const orderedTracks = {};
   for (const name of newNames) {
     orderedTracks[name] = tracks[name];
@@ -427,13 +538,12 @@ export function reorderTracks(newNames, movedTrackName = null) {
   Object.keys(tracks).forEach((key) => { delete tracks[key]; });
   Object.assign(tracks, orderedTracks);
 
-  // Re-render the track list with preserved controls and re-bind everything.
   renderTracks(newNames, savedControls);
 
-  markProjectDirty();
+  if (!silent) markProjectDirty();
+  updateShowAllTracksButton();
 
-  // Accessible announcement for keyboard / screen readers.
-  if (movedTrack && fromIndex >= 0 && toIndex >= 0 && fromIndex !== toIndex) {
+  if (!silent && movedTrack && fromIndex >= 0 && toIndex >= 0 && fromIndex !== toIndex) {
     const trackTitle = t(stemInfo[movedTrack]?.titleKey || movedTrack);
     status(t('timeline.trackMovedFromTo', {
       track: trackTitle,
@@ -445,16 +555,10 @@ export function reorderTracks(newNames, movedTrackName = null) {
   return true;
 }
 
-/**
- * Bind drag-and-drop reordering and keyboard move controls on track rows.
- * Called at the end of renderTracks so it always targets the live DOM.
- */
 function bindTrackReorder() {
   const tracksRoot = $('#tracks');
   if (!tracksRoot) return;
 
-  // Create (or reuse) the drop indicator line at module scope so drag
-  // event closures always see the current DOM node.
   if (!dragLine || !dragLine.isConnected) {
     dragLine = document.createElement('div');
     dragLine.className = 'track-drop-line';
@@ -462,7 +566,6 @@ function bindTrackReorder() {
     tracksRoot.append(dragLine);
   }
 
-  // Per-track drag events: re-bound on every render because track rows are recreated.
   tracksRoot.querySelectorAll('[data-track]').forEach((track, index) => {
     const name = track.dataset.track;
     track.draggable = true;
@@ -483,9 +586,7 @@ function bindTrackReorder() {
     });
   });
 
-  // Parent-level drag events: bound only once (they survive re-renders).
   if (tracksRoot._reorderBound) {
-    // Still (re)bind keyboard handlers on drag handles, as they are recreated.
     bindTrackReorderKeyboard(tracksRoot);
     return;
   }
@@ -533,7 +634,6 @@ function bindTrackReorder() {
       insertIndex = isUpperHalf ? targetIndex : targetIndex + 1;
     }
 
-    // Build the new order: remove the dragged track, insert at the target position.
     const newOrder = [...currentOrder];
     newOrder.splice(dragIndex, 1);
     newOrder.splice(insertIndex, 0, draggedName);
@@ -544,10 +644,6 @@ function bindTrackReorder() {
   bindTrackReorderKeyboard(tracksRoot);
 }
 
-/**
- * Bind keyboard move (ArrowUp/ArrowDown) on drag handles.
- * Re-bound on every render because drag handles are recreated.
- */
 function bindTrackReorderKeyboard(tracksRoot) {
   tracksRoot.querySelectorAll('[data-track-drag-handle]').forEach((handle) => {
     handle.addEventListener('keydown', (event) => {
@@ -573,5 +669,3 @@ function bindTrackReorderKeyboard(tracksRoot) {
     });
   });
 }
-
-// Stop all live nodes together because every stem starts at the same audio clock time.

@@ -71,6 +71,22 @@ def validate_project_state(payload: dict) -> None:
                 raise HTTPException(400, "Project contains conflicting region/channel fades.")
             channels.add((region_id, channel))
 
+    track_order = payload.get("trackOrder")
+    if track_order is not None:
+        if not isinstance(track_order, list) or len(track_order) > len(allowed_tracks):
+            raise HTTPException(400, "Project contains an invalid track order.")
+        if (len(set(track_order)) != len(track_order)
+            or any(not isinstance(t, str) or t not in allowed_tracks for t in track_order)):
+            raise HTTPException(400, "Project contains an invalid track order.")
+
+    track_visibility = payload.get("trackVisibility")
+    if track_visibility is not None:
+        if not isinstance(track_visibility, dict):
+            raise HTTPException(400, "Project track visibility must be an object.")
+        for visible in track_visibility.values():
+            if not isinstance(visible, bool):
+                raise HTTPException(400, "Project track visibility values must be booleans.")
+
     if set(smoothing) - {"enabled", "intensity", "preserveClarity", "preserveTransients"}:
         raise HTTPException(400, "Project contains unknown smoothing settings.")
     if "enabled" in smoothing and not isinstance(smoothing["enabled"], bool):

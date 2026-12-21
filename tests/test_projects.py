@@ -426,3 +426,28 @@ def test_legacy_demucs_project_engine_names_load_and_migrate_on_write(
     renamed = client.patch(f"/api/library/projects/{saved_project['id']}", json={"name": "Legacy project"})
     assert renamed.status_code == 200, renamed.text
     assert json.loads(manifest_path.read_text(encoding="utf-8"))["engine"] == canonical
+
+
+@pytest.mark.parametrize("valid_state", [
+    {},
+    {"trackOrder": ["vocals", "drums", "bass"]},
+    {"trackOrder": ["vocals"]},
+    {"trackVisibility": {"vocals": True, "drums": False}},
+    {"trackOrder": ["drums", "vocals"], "trackVisibility": {"vocals": False, "drums": True}},
+])
+def test_project_state_accepts_track_order_and_visibility(valid_state):
+    validate_project_state(valid_state)
+
+
+@pytest.mark.parametrize("invalid_state", [
+    {"trackOrder": "vocals"},
+    {"trackOrder": ["vocals", "vocals"]},
+    {"trackOrder": ["vocals", "unknown-track"]},
+    {"trackOrder": [123]},
+    {"trackVisibility": "vocals"},
+    {"trackVisibility": {"vocals": "yes"}},
+    {"trackVisibility": {"vocals": 1}},
+])
+def test_project_state_rejects_invalid_track_order_and_visibility(invalid_state):
+    with pytest.raises(HTTPException):
+        validate_project_state(invalid_state)

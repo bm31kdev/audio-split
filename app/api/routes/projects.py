@@ -155,7 +155,7 @@ async def save_project(folder_id: str, payload: dict):
         with staged_project(destination, "save") as staging:
             await run_in_threadpool(copy_project_audio, source, stem_paths, staging)
             now = datetime.now(timezone.utc).isoformat()
-            metadata = {"schemaVersion": 1, "id": project_id, "folderId": folder_id, "name": title, "sourceName": source_name, "mode": mode, "engine": engine, "stems": available, "settings": payload.get("settings", {}), "automation": payload.get("automation", {}), "effects": payload.get("effects", {}), "smoothing": payload.get("smoothing", {}), "timelineFades": payload.get("timelineFades", {}), "timelineSilenceRanges": payload.get("timelineSilenceRanges", {}), "transform": transform, "createdAt": now, "updatedAt": now}
+            metadata = {"schemaVersion": 1, "id": project_id, "folderId": folder_id, "name": title, "sourceName": source_name, "mode": mode, "engine": engine, "stems": available, "settings": payload.get("settings", {}), "automation": payload.get("automation", {}), "effects": payload.get("effects", {}), "smoothing": payload.get("smoothing", {}), "timelineFades": payload.get("timelineFades", {}), "timelineSilenceRanges": payload.get("timelineSilenceRanges", {}), "trackOrder": payload.get("trackOrder"), "trackVisibility": payload.get("trackVisibility"), "transform": transform, "createdAt": now, "updatedAt": now}
             await run_in_threadpool(publish_project, staging, destination, metadata)
     except OSError as exc:
         raise StudioError(classify_exception(exc), technical="Could not save the local project.") from exc
@@ -266,6 +266,8 @@ async def update_project(project_id: str, payload: dict):
         "smoothing": payload.get("smoothing", metadata.get("smoothing", {})),
         "timelineFades": payload.get("timelineFades", metadata.get("timelineFades", {})),
         "timelineSilenceRanges": payload.get("timelineSilenceRanges", metadata.get("timelineSilenceRanges", {})),
+        "trackOrder": payload.get("trackOrder", metadata.get("trackOrder")),
+        "trackVisibility": payload.get("trackVisibility", metadata.get("trackVisibility")),
         "transform": validate_mix_transform(payload.get("transform", metadata.get("transform", {}))),
     }
     validate_project_state({key: state[key] for key in ("settings", "effects", "automation", "smoothing", "timelineSilenceRanges", "timelineFades")})

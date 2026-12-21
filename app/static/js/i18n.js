@@ -730,6 +730,13 @@ const messages = {
     'timeline.trackMoveDown': 'Déplacer {track} vers le bas',
     'timeline.trackReordered': 'Piste {track} déplacée à la position {position}.',
     'timeline.trackMovedFromTo': 'Piste {track} déplacée de la position {from} à la position {to}.',
+    'timeline.trackShow': 'Afficher {track}',
+    'timeline.trackHide': 'Masquer {track}',
+    'timeline.trackVisibilityChanged': 'Piste {track} {state}.',
+    'timeline.trackVisibilityVisible': 'affichée',
+    'timeline.trackVisibilityHidden': 'masquée',
+    'timeline.showAllTracks': 'Réafficher toutes les pistes',
+    'timeline.showAllTracksAnnounced': 'Toutes les pistes sont à nouveau visibles.',
   },
 
   en: {
@@ -1460,6 +1467,13 @@ const messages = {
     'timeline.trackMoveDown': 'Move {track} down',
     'timeline.trackReordered': 'Track {track} moved to position {position}.',
     'timeline.trackMovedFromTo': 'Track {track} moved from position {from} to position {to}.',
+    'timeline.trackShow': 'Show {track}',
+    'timeline.trackHide': 'Hide {track}',
+    'timeline.trackVisibilityChanged': 'Track {track} {state}.',
+    'timeline.trackVisibilityVisible': 'visible',
+    'timeline.trackVisibilityHidden': 'hidden',
+    'timeline.showAllTracks': 'Show all tracks',
+    'timeline.showAllTracksAnnounced': 'All tracks are now visible.',
   },
 
 };
