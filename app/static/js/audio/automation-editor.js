@@ -1,6 +1,6 @@
 import { $, tracks, automationByTrack, playheadDragging, playheadOffset, playing, markProjectDirty, updateLiveMix, updatePlayheads, setAutomationDragging, getAutomationDragging, ensureAudioContext, rebuildPlaybackGraph, selectEntireTimeline, clearTimelineSelection, synchronizeTimelineSelection, silenceTimelineSelection, status, stemInfo, formatTime, automationEffectModalInstance, panCurveModalInstance } from '../audio-engine.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints, automationRanges, automationPointsFor } from './automation-model.js';
-import { getTimelineSelection, setTimelineSelection, trimTimelineSelection } from './timeline-edits.js';
+import { getTimelineSelection, setTimelineSelection, trimTimelineSelection, rippleDeleteTimelineSelection } from './timeline-edits.js';
 import { drawWaveform } from './waveform-view.js';
 import { timelineSelections } from './timeline-state.js';
 import { addTimelineCutMarker, getTimelineCutMarkers, removeTimelineCutMarker, splitTimelineRegionAtPlayhead } from './timeline-cuts.js';
@@ -321,6 +321,12 @@ export function bindAutomation() {
       openTrimModal(name);
     });
   });
+  document.querySelectorAll('[data-region-ripple-delete]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.regionRippleDelete;
+      openRippleDeleteModal(name);
+    });
+  });
   document.querySelectorAll('[data-selection-all]').forEach(button => {
     button.addEventListener('click', () => {
       const name = button.dataset.selectionAll;
@@ -608,4 +614,123 @@ function openTrimModal(name) {
 
   leftInput.focus();
   leftInput.select();
+}
+
+/**
+ * Ouvre un modal de confirmation pour la suppression avec décalage (ripple)
+ * de la région sélectionnée. Affiche une prévisualisation du décalage avant
+ * confirmation. Reprend le style des modals d'interaction existants.
+ * @param {string} name - Nom de la piste dont la sélection est supprimée
+ */
+function openRippleDeleteModal(name) {
+  const existing = document.querySelector('.ripple-delete-modal');
+  if (existing) existing.remove();
+
+  const selection = timelineSelections.get(name);
+  if (!selection) return;
+  const deletedDuration = selection.endSeconds - selection.startSeconds;
+  const trackTitle = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
+
+  const modal = document.createElement('div');
+  modal.className = 'changelog-modal ripple-delete-modal';
+  modal.setAttribute('aria-hidden', 'false');
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'changelog-backdrop';
+  backdrop.setAttribute('data-interaction-cancel', '');
+
+  const dialog = document.createElement('section');
+  dialog.className = 'changelog-dialog ripple-delete-dialog app-modal-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'rippleDeleteModalTitle');
+  dialog.setAttribute('aria-describedby', 'rippleDeleteModalDescription');
+
+  const dialogTop = document.createElement('header');
+  dialogTop.className = 'changelog-header';
+
+  const headerDiv = document.createElement('div');
+
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'eyebrow';
+  eyebrow.textContent = t('timeline.rippleDeleteConfirm');
+
+  const title = document.createElement('h2');
+  title.id = 'rippleDeleteModalTitle';
+  title.textContent = t('timeline.rippleDelete', { track: trackTitle });
+
+  const description = document.createElement('p');
+  description.id = 'rippleDeleteModalDescription';
+  description.textContent = t('timeline.ripplePreview', {
+    track: trackTitle,
+    delta: formatTimelineTick(deletedDuration, 0.000001),
+    start: formatTimelineTick(selection.startSeconds, 0.000001),
+    end: formatTimelineTick(selection.endSeconds, 0.000001),
+  });
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'changelog-close';
+  closeBtn.setAttribute('data-button-variant', 'modal');
+  closeBtn.setAttribute('data-modal-close', '');
+  closeBtn.setAttribute('aria-label', t('interaction.close'));
+  closeBtn.title = t('interaction.close');
+  closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+
+  const content = document.createElement('div');
+  content.className = 'interaction-content';
+  content.append(description);
+
+  const actions = document.createElement('footer');
+  actions.className = 'interaction-actions';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.setAttribute('data-button-variant', 'modal');
+  cancelBtn.id = 'rippleDeleteCancel';
+  cancelBtn.textContent = t('interaction.cancel');
+
+  const confirmBtn = document.createElement('button');
+  confirmBtn.type = 'button';
+  confirmBtn.setAttribute('data-button-variant', 'primary');
+  confirmBtn.id = 'rippleDeleteAccept';
+  confirmBtn.textContent = t('interaction.confirm');
+
+  let closed = false;
+  const closeModal = () => {
+    if (closed) return;
+    closed = true;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.removeEventListener('keydown', onEscape);
+    setTimeout(() => modal.remove(), 240);
+  };
+
+  cancelBtn.onclick = closeModal;
+  confirmBtn.onclick = () => {
+    if (rippleDeleteTimelineSelection(name)) {
+      closeModal();
+    }
+  };
+
+  actions.append(cancelBtn, confirmBtn);
+
+  headerDiv.append(eyebrow, title, description);
+  dialogTop.append(headerDiv, closeBtn);
+  dialog.append(dialogTop, content, actions);
+  modal.append(backdrop, dialog);
+  document.body.append(modal);
+
+  requestAnimationFrame(() => {
+    modal.classList.add('is-open');
+  });
+
+  const onEscape = e => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEscape);
+
+  backdrop.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  closeBtn.addEventListener('click', closeModal);
+
+  confirmBtn.focus();
 }

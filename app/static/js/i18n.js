@@ -719,6 +719,12 @@ const messages = {
     'timeline.trimModalTitle': 'Rogner la région',
     'timeline.trimLeftLabel': 'Rogner à gauche (secondes)',
     'timeline.trimRightLabel': 'Rogner à droite (secondes)',
+    'timeline.rippleDelete': 'Supprimer avec décalage (ripple) sur {track}',
+    'timeline.rippleDeleteShort': 'Ripple',
+    'timeline.rippleDeleteRequired': 'Sélectionnez une région à supprimer.',
+    'timeline.rippleDeleteDone': 'Région supprimée sur {track}, les régions suivantes décalées de {delta} secondes.',
+    'timeline.ripplePreview': 'Supprimer cette région décalera les régions suivantes de {delta} secondes.',
+    'timeline.rippleDeleteConfirm': 'Supprimer avec décalage ?',
   },
 
   en: {
@@ -1438,6 +1444,12 @@ const messages = {
     'timeline.trimModalTitle': 'Trim region',
     'timeline.trimLeftLabel': 'Trim left (seconds)',
     'timeline.trimRightLabel': 'Trim right (seconds)',
+    'timeline.rippleDelete': 'Delete with ripple on {track}',
+    'timeline.rippleDeleteShort': 'Ripple',
+    'timeline.rippleDeleteRequired': 'Select a region to delete.',
+    'timeline.rippleDeleteDone': 'Region deleted on {track}, following regions shifted by {delta} seconds.',
+    'timeline.ripplePreview': 'Deleting this region will shift following regions by {delta} seconds.',
+    'timeline.rippleDeleteConfirm': 'Delete with ripple?',
   },
 
 };

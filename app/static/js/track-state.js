@@ -152,6 +152,7 @@ export function renderTracks(names, savedControls = {}) {
             <button type="button" class="audio-button" data-button-size="compact" data-cut-marker-add="${name}" aria-label="${t('timeline.addCutMarker')}" title="${t('timeline.addCutMarker')}">${t('timeline.cutMarkerShort')}</button>
             <button type="button" class="audio-button" data-button-size="compact" data-region-split="${name}" aria-label="${t('timeline.splitRegionAtPlayhead')}" title="${t('timeline.splitRegionAtPlayhead')}">${t('timeline.splitRegionShort')}</button>
             <button type="button" class="audio-button" data-button-size="compact" data-region-trim="${name}" aria-label="${t('timeline.trimRegion', { track: trackTitle })}" title="${t('timeline.trimRegion', { track: trackTitle })}" disabled>${t('timeline.trimRegionShort')}</button>
+            <button type="button" class="audio-button" data-button-size="compact" data-region-ripple-delete="${name}" aria-label="${t('timeline.rippleDelete', { track: trackTitle })}" title="${t('timeline.rippleDelete', { track: trackTitle })}" disabled>${t('timeline.rippleDeleteShort')}</button>
           </div>
           <div class="timeline-selection-time-controls" data-selection-time-controls="${name}" role="group" aria-label="${t('timeline.selectionTimes')}" hidden>
             <label><span>${t('timeline.selectionStartShort')}</span><input type="number" min="0" step="any" inputmode="decimal" data-selection-time-boundary="start" aria-label="${t('timeline.selectionStartTime')}" required></label>

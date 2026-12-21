@@ -341,6 +341,30 @@ test('trimming with zero on both sides returns the same region', async () => {
   assert.deepEqual(trimTimelineRegion(1, 5, 0, 0), { startSeconds: 1, endSeconds: 5 });
 });
 
+test('ripple shifts selections after a deleted region and leaves earlier ones unchanged', async () => {
+  const { rippleTimelineSelections } = await import(unitsUrl.href);
+  assert.deepEqual(rippleTimelineSelections([
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 2, endSeconds: 3 },
+    { startSeconds: 5, endSeconds: 7 },
+  ], 2, 4), [
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 3, endSeconds: 5 },
+  ]);
+});
+
+test('ripple removes selections that overlap the deleted region', async () => {
+  const { rippleTimelineSelections } = await import(unitsUrl.href);
+  assert.deepEqual(rippleTimelineSelections([
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 2, endSeconds: 5 },
+    { startSeconds: 6, endSeconds: 8 },
+  ], 3, 5), [
+    { startSeconds: 0, endSeconds: 1 },
+    { startSeconds: 4, endSeconds: 6 },
+  ]);
+});
+
 test('fade curves never create a hole (gain 0) or a peak (gain > 1) inside (0, 1]', async () => {
   const { getFadeCurveProgress } = await import(unitsUrl.href);
   const curves = ['linear', 'exponential', 'equal-power'];

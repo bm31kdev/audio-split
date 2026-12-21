@@ -1,6 +1,6 @@
 import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
-import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt, trimTimelineRegion } from '../timeline-units.mjs';
+import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt, trimTimelineRegion, rippleTimelineSelections } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCrossfades } from './timeline-state.js';
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
@@ -972,6 +972,52 @@ export function trimTimelineSelection(name, leftTrimSeconds = 0, rightTrimSecond
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
     start: formatTimelineTick(trimmed.startSeconds, 0.000001),
     end: formatTimelineTick(trimmed.endSeconds, 0.000001),
+  }), true);
+  return true;
+}
+
+/**
+ * Supprimer la sélection active d'une piste avec décalage ripple : toutes les
+ * sélections situées après la zone supprimée sont décalées vers la gauche de
+ * la durée de la sélection supprimée. Le buffer audio d'origine est préservé.
+ * @param {string} name - Nom de la piste dont la sélection est supprimée
+ * @returns {boolean} True si la suppression avec ripple a été appliquée
+ */
+export function rippleDeleteTimelineSelection(name) {
+  const selection = timelineSelections.get(name);
+  if (!selection) return false;
+  const { startSeconds: deletedStart, endSeconds: deletedEnd } = selection;
+  const deletedDuration = deletedEnd - deletedStart;
+
+  const entries = [...timelineSelections.entries()];
+  const selectionsOnly = entries.map(([, sel]) => sel);
+  const rippled = rippleTimelineSelections(selectionsOnly, deletedStart, deletedEnd);
+
+  const surviving = entries.map(([, sel]) =>
+    sel.endSeconds <= deletedStart || sel.startSeconds >= deletedEnd
+  );
+
+  timelineSelections.clear();
+  let r = 0;
+  for (let i = 0; i < entries.length; i++) {
+    if (surviving[i]) {
+      const [trackName] = entries[i];
+      const rippledSel = rippled[r];
+      r += 1;
+      if (rippledSel) {
+        timelineSelections.set(trackName, rippledSel);
+      }
+    }
+  }
+
+  for (const trackName of Object.keys(tracks)) {
+    updateRegionSelection(trackName);
+    renderTimelineFadeHandles(trackName);
+  }
+  markProjectDirty();
+  status(t('timeline.rippleDeleteDone', {
+    track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
+    delta: formatTimelineTick(deletedDuration, 0.000001),
   }), true);
   return true;
 }
