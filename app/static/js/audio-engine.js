@@ -49,6 +49,7 @@ import { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './aud
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints } from './audio/automation-model.js';
 import { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
 import { timelineSelections, timelineFades, timelineCrossfades } from './audio/timeline-state.js';
+import { isMonoMode, getMonoBuffer } from './audio/mono-mode.js';
 // Small DOM helper kept in the entry module so the UI code stays readable.
 export const $ = (sel) => document.querySelector(sel);
 export const tracks = {};
@@ -354,7 +355,7 @@ export function startPlaybackSources(offset = playheadOffset) {
       try { disposeTrackNodes(nodes); } catch {}
       nodes = createDryTrackNodes(audioCtx, source, cfg, liveMaster);
     }
-    source.buffer = buffer;
+    source.buffer = isMonoMode() ? getMonoBuffer(audioCtx, buffer) : buffer;
     source.onended = () => {
       if (token !== playbackToken) return;
       completedSources += 1;

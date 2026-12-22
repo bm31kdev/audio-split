@@ -1,7 +1,8 @@
 import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
-import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel, getMinMaxFromPyramid } from '../timeline-units.mjs';
-export { getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from '../timeline-units.mjs';
+import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel, getMinMaxFromPyramid, getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from '../timeline-units.mjs';
+export { getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache };
+import { isMonoMode, getMonoData } from './mono-mode.js';
 import { automationBaseValue, automationRanges } from './automation-model.js';
 import { updateRegionSelection } from './region-selection.js';
 import { getTimelineSegments, renderTimelineCutMarkers } from './timeline-cuts.js';
@@ -22,13 +23,16 @@ export function drawWaveform(name, buffer) {
   const offsetX = buffer.duration > 0 ? (trackOffset / buffer.duration) * width : 0;
   ctx.translate(offsetX, 0);
 
-  // Draw each channel in its own half of the track height for stereo, full height for mono.
-  const isStereo = buffer.numberOfChannels > 1;
-  const channelCount = Math.min(buffer.numberOfChannels, 2);
+  // When mono mode is on, fold all channels into one combined mono trace drawn
+  // full height; otherwise keep the per-channel stereo split (Point 033).
+  const monoRequested = isMonoMode();
+  const monoData = monoRequested ? getMonoData(buffer) : null;
+  const channelCount = monoRequested ? (monoData ? 1 : 0) : Math.min(buffer.numberOfChannels, 2);
+  const isStereo = !monoRequested && buffer.numberOfChannels > 1;
   const halfHeight = Math.floor(graphHeight / 2);
 
   for (let channel = 0; channel < channelCount; channel += 1) {
-    const data = buffer.getChannelData(channel);
+    const data = monoRequested ? monoData : buffer.getChannelData(channel);
     const samplesPerPixel = data.length / Math.max(1, width);
     const pyramid = getPyramidForTrack(name, buffer, channel);
     const usePyramid = pyramid && pyramid.levels.length > 0 && samplesPerPixel >= pyramid.baseBlockSize;

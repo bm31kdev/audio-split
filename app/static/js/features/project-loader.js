@@ -8,6 +8,7 @@ import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTrack
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';
+import { setMonoMode, clearMonoBufferCache } from '../audio/mono-mode.js';
 
 export function createProjectLoader({ state, deps }) {
   const {
@@ -47,7 +48,9 @@ export function createProjectLoader({ state, deps }) {
       ensureAudioContext();
       clearMixerForReplacement();
       clearAllPyramids();
+      clearMonoBufferCache();
       setSmoothingOptions(project.smoothing || {});
+      setMonoMode(!!project.monoMode);
       status(getLanguage() === 'en' ? 'Loading project audio…' : 'Chargement de l’audio du projet…');
       const decoded = [];
       for (const name of project.stems) {

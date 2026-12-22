@@ -1,4 +1,5 @@
 import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack, prunePyramidCache } from './audio-engine.js';
+import { isMonoMode, setMonoMode, loadMonoMode, clearMonoBufferCache } from './audio/mono-mode.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { formatTimelineTick } from './timeline-units.mjs';
@@ -201,6 +202,7 @@ export function savePayload() {
     effects: Object.fromEntries(names.map(name => [name, effectsByTrack[name] || { ...effectDefaults }])),
     automation,
     smoothing: getSmoothingOptions(),
+    monoMode: isMonoMode(),
     timelineFades: getTimelineFades(),
     timelineSilenceRanges: getTimelineSilenceRanges(),
     timelineOffsets: Object.fromEntries([...trackOffsets]),
@@ -251,6 +253,7 @@ export function resetTrackCurves(name, lane) {
 }
 
 export function renderTracks(names, savedControls = {}) {
+  loadMonoMode();
   // Detailed splits expose a bass stem; simple splits use accompaniment as the bass source.
   setTrackTargets(names.includes('bass'), names.includes('other'));
   prunePyramidCache(names);
@@ -312,6 +315,7 @@ export function renderTracks(names, savedControls = {}) {
           </div>
           <div class="track-quick-controls">
             <button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button>
+            <button type="button" class="audio-button track-mono" data-button-variant="primary" data-button-size="mute" data-mono-toggle="global" aria-pressed="${isMonoMode()}" aria-label="${t('control.monoTitle')}" title="${t('control.monoTitle')}">${lucideIcon('mic', { size: 16 })}</button>
             <button type="button" class="mute pan-curves-trigger" data-button-variant="primary" data-button-size="mute" data-pan-curves="${name}" aria-label="${t('panCurves.open')}" title="${t('panCurves.open')}" hidden><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><path d="M3 12h18" opacity=".35"/></svg></button>
           </div>
         </div>
@@ -336,6 +340,22 @@ export function renderTracks(names, savedControls = {}) {
   bindPlayheadSeeking();
   bindTrackTimelineZoom();
   bindFxButtons();
+
+  function updateMonoButtons() {
+    const pressed = String(isMonoMode());
+    document.querySelectorAll('[data-mono-toggle]').forEach((button) => {
+      button.setAttribute('aria-pressed', pressed);
+    });
+  }
+  document.querySelectorAll('[data-mono-toggle]').forEach((button) => {
+    button.onclick = () => {
+      const next = !isMonoMode();
+      setMonoMode(next);
+      updateMonoButtons();
+      names.forEach((n) => { if (tracks[n]) drawWaveform(n, tracks[n]); });
+      markProjectDirty();
+    };
+  });
 
   function openTrackOffsetModal(name) {
     const existing = document.querySelector('.track-offset-modal');
