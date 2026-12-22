@@ -568,11 +568,20 @@ test('track visibility toggles between visible and hidden', () => {
   assert.equal(visible, true);
 });
 
-function makeBuffer(samples) {
+function makeBuffer(samples, options = {}) {
+  // samples : une Float32Array (mono) ou un tableau de Float32Array (un par canal).
+  const channels = Array.isArray(samples) ? samples : [samples];
+  const channelCount = channels.length;
+  const firstLength = channels[0] ? channels[0].length : 0;
   return {
-    getChannelData: () => new Float32Array(samples),
-    sampleRate: 44100,
-    duration: samples.length / 44100,
+    getChannelData: (ch) => {
+      const idx = Math.max(0, Math.min(ch, channelCount - 1));
+      return new Float32Array(channels[idx]);
+    },
+    numberOfChannels: channelCount,
+    sampleRate: options.sampleRate ?? 44100,
+    duration: options.duration ?? firstLength / 44100,
+    length: firstLength,
   };
 }
 
@@ -737,6 +746,72 @@ test('getMinMaxFromPyramid uses explicit levelIndex when provided', async () => 
   const r1 = getMinMaxFromPyramid(pyramid, samples, 2, 4, 0);
   assert.equal(r1.min, -0.5);
   assert.equal(r1.max, 0.5);
+});
+
+test('buildMinMaxPyramid with channelIndex builds per-channel pyramid', async () => {
+  const { buildMinMaxPyramid } = await import(unitsUrl.href);
+  // Channel 0: [1, -1], channel 1: [0.5, -0.5]
+  const buffer = {
+    getChannelData: (ch) => ch === 0 ? new Float32Array([1, -1]) : new Float32Array([0.5, -0.5]),
+    sampleRate: 44100,
+    duration: 2 / 44100,
+  };
+  const pyramidCh0 = buildMinMaxPyramid(buffer, { channelIndex: 0 });
+  const pyramidCh1 = buildMinMaxPyramid(buffer, { channelIndex: 1 });
+  // Channel 0: min=-1, max=1
+  assert.equal(pyramidCh0.levels[0][0], -1);
+  assert.equal(pyramidCh0.levels[0][1], 1);
+  // Channel 1: min=-0.5, max=0.5
+  assert.equal(pyramidCh1.levels[0][0], -0.5);
+  assert.equal(pyramidCh1.levels[0][1], 0.5);
+});
+
+test('getPyramidForTrack returns per-channel pyramids', async () => {
+  const { getPyramidForTrack } = await import('../app/static/js/timeline-units.mjs');
+  // Canal 0: [1, -1] (min=-1, max=1), canal 1: [0.5, -0.5] (min=-0.5, max=0.5)
+  const buffer = makeBuffer([
+    new Float32Array([1, -1]),
+    new Float32Array([0.5, -0.5]),
+  ]);
+  const py0 = getPyramidForTrack('track-stereo', buffer, 0);
+  const py1 = getPyramidForTrack('track-stereo', buffer, 1);
+  assert.ok(py0 !== py1);
+  assert.equal(py0.levels[0][0], -1);
+  assert.equal(py0.levels[0][1], 1);
+  assert.equal(py1.levels[0][0], -0.5);
+  assert.equal(py1.levels[0][1], 0.5);
+});
+
+test('getPyramidForTrack caches per channel', async () => {
+  const { getPyramidForTrack } = await import('../app/static/js/timeline-units.mjs');
+  const samples = new Float32Array([1, 0.5, -1, -0.5]);
+  const buffer = makeBuffer(samples);
+  const py0a = getPyramidForTrack('track-stereo2', buffer, 0);
+  const py0b = getPyramidForTrack('track-stereo2', buffer, 0);
+  assert.equal(py0a, py0b);
+  const py1 = getPyramidForTrack('track-stereo2', buffer, 1);
+  assert.ok(py0a !== py1);
+});
+
+test('prunePyramidCache removes entries for tracks no longer active', async () => {
+  const { buildMinMaxPyramid, getPyramidForTrack, prunePyramidCache, clearAllPyramids } = await import('../app/static/js/timeline-units.mjs');
+  clearAllPyramids();
+  const buf1 = makeBuffer(new Float32Array([1, 2, 3]));
+  const buf2 = makeBuffer(new Float32Array([4, 5, 6]));
+  getPyramidForTrack('track-a', buf1, 0);
+  getPyramidForTrack('track-b', buf2, 0);
+  // Only track-a remains active
+  prunePyramidCache(['track-a']);
+  // track-b should have been evicted -> rebuilt on next access
+  const again = getPyramidForTrack('track-b', buf2, 0);
+  assert.ok(again !== undefined);
+  assert.equal(again.sampleCount, 3);
+});
+
+test('getPyramidForTrack returns null for null or undefined buffer', async () => {
+  const { getPyramidForTrack } = await import('../app/static/js/timeline-units.mjs');
+  assert.equal(getPyramidForTrack('track-x', null, 0), null);
+  assert.equal(getPyramidForTrack('track-y', undefined, 0), null);
 });
 
 

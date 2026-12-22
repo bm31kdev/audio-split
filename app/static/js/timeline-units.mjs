@@ -635,7 +635,9 @@ export function removeTimelineCrossfade(crossfades, regionIdA, regionIdB) {
 export function buildMinMaxPyramid(buffer, options = {}) {
   const baseBlockSize = Number.isFinite(options.baseBlockSize)
     && options.baseBlockSize > 0 ? Math.floor(options.baseBlockSize) : 64;
-  const channelData = buffer.getChannelData(0);
+  const channelIndex = Number.isFinite(options.channelIndex)
+    && options.channelIndex >= 0 ? Math.floor(options.channelIndex) : 0;
+  const channelData = buffer.getChannelData(channelIndex);
   const sampleCount = channelData.length;
   const sampleRate = buffer.sampleRate;
   const levels = [];
@@ -645,7 +647,7 @@ export function buildMinMaxPyramid(buffer, options = {}) {
   }
 
   let blockSize = baseBlockSize;
-  while (blockSize <= sampleCount) {
+  do {
     const bucketCount = Math.ceil(sampleCount / blockSize);
     const level = new Float32Array(bucketCount * 2);
     for (let b = 0; b < bucketCount; b += 1) {
@@ -664,9 +666,8 @@ export function buildMinMaxPyramid(buffer, options = {}) {
       level[2 * b + 1] = max;
     }
     levels.push(level);
-    if (bucketCount <= 1) break;
     blockSize *= 2;
-  }
+  } while (blockSize <= sampleCount);
 
   return { baseBlockSize, sampleCount, sampleRate, levels };
 }
@@ -752,5 +753,60 @@ export function getMinMaxFromPyramid(pyramid, rawSamples, startSample, endSample
   if (!Number.isFinite(min)) min = 0;
   if (!Number.isFinite(max)) max = 0;
   return { min, max };
+}
+
+// Cache of min/max pyramids per track, keyed by track name. Each entry keeps
+// the buffer reference so that a replaced buffer (e.g. after non-destructive
+// edits) invalidates and rebuilds the pyramid lazily on next draw.
+const pyramidCache = new Map();
+
+/**
+ * Get (or build) the min/max pyramid for a track's buffer.
+ * @param {string} name - Track name
+ * @param {AudioBuffer} buffer - Current audio buffer for the track
+ * @param {number} [channelIndex=0] - Channel index (0 = left/mono, 1 = right)
+ * @returns {Object|null} Pyramid object or null when unavailable
+ */
+export function getPyramidForTrack(name, buffer, channelIndex = 0) {
+  if (!buffer || !buffer.getChannelData || !Number.isFinite(buffer.sampleRate) || buffer.sampleRate <= 0 || !Number.isFinite(buffer.length) || buffer.length < 0) return null;
+  const cached = pyramidCache.get(name);
+  if (cached && cached.buffer === buffer) {
+    const existing = cached.pyramids.get(channelIndex);
+    if (existing) return existing;
+    const pyramid = buildMinMaxPyramid(buffer, { channelIndex });
+    cached.pyramids.set(channelIndex, pyramid);
+    return pyramid;
+  }
+  if (cached) pyramidCache.delete(name);
+  const pyramid = buildMinMaxPyramid(buffer, { channelIndex });
+  pyramidCache.set(name, { buffer, pyramids: new Map([[channelIndex, pyramid]]) });
+  return pyramid;
+}
+
+/**
+ * Invalidate (remove) the cached pyramid for a track. The pyramid is rebuilt
+ * lazily on the next drawWaveform call for that track.
+ * @param {string} name - Track name
+ */
+export function invalidatePyramidForTrack(name) {
+  pyramidCache.delete(name);
+}
+
+/**
+ * Clear all cached pyramids (e.g. on project change / mixer teardown).
+ */
+export function clearAllPyramids() {
+  pyramidCache.clear();
+}
+
+/**
+ * Remove pyramid cache entries for tracks that are no longer active.
+ * @param {Iterable<string>} activeNames - Set or array of track names still in use.
+ */
+export function prunePyramidCache(activeNames) {
+  const active = new Set(activeNames);
+  for (const name of pyramidCache.keys()) {
+    if (!active.has(name)) pyramidCache.delete(name);
+  }
 }
 

@@ -1,58 +1,11 @@
 import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel, getMinMaxFromPyramid } from '../timeline-units.mjs';
+export { getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';
 import { updateRegionSelection } from './region-selection.js';
 import { getTimelineSegments, renderTimelineCutMarkers } from './timeline-cuts.js';
 import { renderTimelineFadeHandles, getTimelineSelection } from './timeline-edits.js';
-
-// Cache of min/max pyramids per track, keyed by track name. Each entry keeps
-// the buffer reference so that a replaced buffer (e.g. after non-destructive
-// edits) invalidates and rebuilds the pyramid lazily on next draw.
-const pyramidCache = new Map();
-
-/**
- * Get (or build) the min/max pyramid for a track's buffer.
- * @param {string} name - Track name
- * @param {AudioBuffer} buffer - Current audio buffer for the track
- * @returns {Object|null} Pyramid object or null when unavailable
- */
-export function getPyramidForTrack(name, buffer) {
-  if (!buffer || !buffer.getChannelData || !Number.isFinite(buffer.sampleRate) || buffer.sampleRate <= 0 || !Number.isFinite(buffer.length) || buffer.length < 0) return null;
-  const cached = pyramidCache.get(name);
-  if (cached && cached.buffer === buffer) return cached.pyramid;
-  if (cached) pyramidCache.delete(name);
-  const pyramid = buildMinMaxPyramid(buffer);
-  pyramidCache.set(name, { buffer, pyramid });
-  return pyramid;
-}
-
-/**
- * Invalidate (remove) the cached pyramid for a track. The pyramid is rebuilt
- * lazily on the next drawWaveform call for that track.
- * @param {string} name - Track name
- */
-export function invalidatePyramidForTrack(name) {
-  pyramidCache.delete(name);
-}
-
-/**
- * Clear all cached pyramids (e.g. on project change / mixer teardown).
- */
-export function clearAllPyramids() {
-  pyramidCache.clear();
-}
-
-/**
- * Remove pyramid cache entries for tracks that are no longer active.
- * @param {Iterable<string>} activeNames - Set or array of track names still in use.
- */
-export function prunePyramidCache(activeNames) {
-  const active = new Set(activeNames);
-  for (const name of pyramidCache.keys()) {
-    if (!active.has(name)) pyramidCache.delete(name);
-  }
-}
 
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
@@ -68,39 +21,52 @@ export function drawWaveform(name, buffer) {
   const trackOffset = getTrackOffset(name) || 0;
   const offsetX = buffer.duration > 0 ? (trackOffset / buffer.duration) * width : 0;
   ctx.translate(offsetX, 0);
-  const data = buffer.getChannelData(0);
-  const samplesPerPixel = data.length / Math.max(1, width);
-  const pyramid = getPyramidForTrack(name, buffer);
-  const usePyramid = pyramid && pyramid.levels.length > 0 && samplesPerPixel >= pyramid.baseBlockSize;
-  const levelIndex = usePyramid ? getOptimalPyramidLevel(pyramid, samplesPerPixel) : null;
-  const bucketSize = usePyramid && levelIndex !== null
-    ? pyramid.baseBlockSize * (2 ** levelIndex)
-    : 0;
-  const level = usePyramid && levelIndex !== null ? pyramid.levels[levelIndex] : null;
 
-  ctx.strokeStyle = name === 'vocals' ? '#f2a9e1' : '#8cdbff'; ctx.globalAlpha = .9; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = 0; x < width; x++) {
-    let min = 1, max = -1;
-    const startSample = Math.floor((x / width) * data.length);
-    const endSample = Math.floor(((x + 1) / width) * data.length);
-    const range = getMinMaxFromPyramid(pyramid, data, startSample, endSample, levelIndex);
-    if (range) {
-      min = range.min;
-      max = range.max;
-    } else {
-      const start = Math.max(0, startSample);
-      const end = Math.min(data.length, endSample + 1);
-      for (let i = start; i < end; i += 1) {
-        const value = data[i];
-        if (value < min) min = value;
-        if (value > max) max = value;
+  // Draw each channel in its own half of the track height for stereo, full height for mono.
+  const isStereo = buffer.numberOfChannels > 1;
+  const channelCount = Math.min(buffer.numberOfChannels, 2);
+  const halfHeight = Math.floor(graphHeight / 2);
+
+  for (let channel = 0; channel < channelCount; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    const samplesPerPixel = data.length / Math.max(1, width);
+    const pyramid = getPyramidForTrack(name, buffer, channel);
+    const usePyramid = pyramid && pyramid.levels.length > 0 && samplesPerPixel >= pyramid.baseBlockSize;
+    const levelIndex = usePyramid ? getOptimalPyramidLevel(pyramid, samplesPerPixel) : null;
+    const bucketSize = usePyramid && levelIndex !== null
+      ? pyramid.baseBlockSize * (2 ** levelIndex)
+      : 0;
+    const level = usePyramid && levelIndex !== null ? pyramid.levels[levelIndex] : null;
+
+    const channelOffsetY = isStereo ? channel * halfHeight : 0;
+    const channelGraphHeight = isStereo ? halfHeight : graphHeight;
+
+    ctx.strokeStyle = name === 'vocals' ? '#f2a9e1' : '#8cdbff'; ctx.globalAlpha = .9; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x < width; x++) {
+      let min = 1, max = -1;
+      const startSample = Math.floor((x / width) * data.length);
+      const endSample = Math.floor(((x + 1) / width) * data.length);
+      const range = getMinMaxFromPyramid(pyramid, data, startSample, endSample, levelIndex);
+      if (range) {
+        min = range.min;
+        max = range.max;
+      } else {
+        const start = Math.max(0, startSample);
+        const end = Math.min(data.length, endSample + 1);
+        for (let i = start; i < end; i += 1) {
+          const value = data[i];
+          if (value < min) min = value;
+          if (value > max) max = value;
+        }
       }
+      const y1 = channelOffsetY + (1 + min) * channelGraphHeight / 2;
+      const y2 = channelOffsetY + (1 + max) * channelGraphHeight / 2;
+      ctx.moveTo(x, y1); ctx.lineTo(x, y2);
     }
-    const y1 = (1 + min) * graphHeight / 2, y2 = (1 + max) * graphHeight / 2;
-    ctx.moveTo(x, y1); ctx.lineTo(x, y2);
+    ctx.stroke();
   }
-  ctx.stroke();
+
   ctx.translate(-offsetX, 0);
   ctx.globalAlpha = .42; ctx.strokeStyle = '#69717e'; ctx.fillStyle = '#aeb5c0'; ctx.font = '9px DM Mono, monospace'; ctx.lineWidth = 1;
   const stepSeconds = tickStep(buffer.duration, width);
