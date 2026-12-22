@@ -1,6 +1,6 @@
 import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
-import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel } from '../timeline-units.mjs';
+import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel, getMinMaxFromPyramid } from '../timeline-units.mjs';
 import { automationBaseValue, automationRanges } from './automation-model.js';
 import { updateRegionSelection } from './region-selection.js';
 import { getTimelineSegments, renderTimelineCutMarkers } from './timeline-cuts.js';
@@ -18,7 +18,7 @@ const pyramidCache = new Map();
  * @returns {Object|null} Pyramid object or null when unavailable
  */
 export function getPyramidForTrack(name, buffer) {
-  if (!buffer || !buffer.getChannelData) return null;
+  if (!buffer || !buffer.getChannelData || !Number.isFinite(buffer.sampleRate) || buffer.sampleRate <= 0 || !Number.isFinite(buffer.length) || buffer.length < 0) return null;
   const cached = pyramidCache.get(name);
   if (cached && cached.buffer === buffer) return cached.pyramid;
   if (cached) pyramidCache.delete(name);
@@ -41,6 +41,17 @@ export function invalidatePyramidForTrack(name) {
  */
 export function clearAllPyramids() {
   pyramidCache.clear();
+}
+
+/**
+ * Remove pyramid cache entries for tracks that are no longer active.
+ * @param {Iterable<string>} activeNames - Set or array of track names still in use.
+ */
+export function prunePyramidCache(activeNames) {
+  const active = new Set(activeNames);
+  for (const name of pyramidCache.keys()) {
+    if (!active.has(name)) pyramidCache.delete(name);
+  }
 }
 
 export function drawWaveform(name, buffer) {
@@ -73,17 +84,10 @@ export function drawWaveform(name, buffer) {
     let min = 1, max = -1;
     const startSample = Math.floor((x / width) * data.length);
     const endSample = Math.floor(((x + 1) / width) * data.length);
-    if (level) {
-      const bucketSize = pyramid.baseBlockSize * (2 ** levelIndex);
-      const startBucket = Math.floor(startSample / bucketSize);
-      const endBucket = Math.floor(Math.max(startSample, endSample - 1) / bucketSize);
-      for (let b = startBucket; b <= endBucket; b += 1) {
-        const idx = 2 * b;
-        const vMin = level[idx];
-        const vMax = level[idx + 1];
-        if (vMin < min) min = vMin;
-        if (vMax > max) max = vMax;
-      }
+    const range = getMinMaxFromPyramid(pyramid, data, startSample, endSample, levelIndex);
+    if (range) {
+      min = range.min;
+      max = range.max;
     } else {
       const start = Math.max(0, startSample);
       const end = Math.min(data.length, endSample + 1);

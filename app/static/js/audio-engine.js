@@ -36,7 +36,7 @@ export { FADE_CURVES, CROSSFADE_CURVES } from './timeline-units.mjs';
 
 export { getTimelineCutMarkers, clearTimelineCutMarkers, scaleTimelineCutMarkers, addTimelineCutMarker, removeTimelineCutMarker, splitTimelineRegionAtPlayhead, getTimelineSegments, removeTimelineSplit, renderTimelineCutMarkers } from './audio/timeline-cuts.js';
 export { updateRegionSelection } from './audio/region-selection.js';
-export { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom, getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids } from './audio/waveform-view.js';
+export { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom, getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from './audio/waveform-view.js';
 export { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints } from './audio/automation-model.js';
 export { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
 import { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';

@@ -1,4 +1,4 @@
-import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack } from './audio-engine.js';
+import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack, prunePyramidCache } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { formatTimelineTick } from './timeline-units.mjs';
@@ -253,6 +253,7 @@ export function resetTrackCurves(name, lane) {
 export function renderTracks(names, savedControls = {}) {
   // Detailed splits expose a bass stem; simple splits use accompaniment as the bass source.
   setTrackTargets(names.includes('bass'), names.includes('other'));
+  prunePyramidCache(names);
   names.forEach(name => { effectsByTrack[name] ??= { ...effectDefaults }; });
   $('#tracks').innerHTML = names.map((name) => {
     const info = stemInfo[name], trackTitle = t(info.titleKey), trackDetail = t(info.detailKey), saved = savedControls[name] || {};

@@ -724,3 +724,19 @@ test('calculateZoomScrollLeft handles zoom from 1x to 2x with anchor at left edg
   });
   assert.equal(result, 0);
 });
+
+test('getMinMaxFromPyramid uses explicit levelIndex when provided', async () => {
+  const { buildMinMaxPyramid, getMinMaxFromPyramid } = await import(unitsUrl.href);
+  const samples = new Float32Array([1, -1, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75]);
+  const buffer = makeBuffer(samples);
+  const pyramid = buildMinMaxPyramid(buffer, { baseBlockSize: 2 });
+  // level 0: buckets of 2 samples
+  const r0 = getMinMaxFromPyramid(pyramid, samples, 0, 2, 0);
+  assert.equal(r0.min, -1);
+  assert.equal(r0.max, 1);
+  const r1 = getMinMaxFromPyramid(pyramid, samples, 2, 4, 0);
+  assert.equal(r1.min, -0.5);
+  assert.equal(r1.max, 0.5);
+});
+
+

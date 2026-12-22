@@ -706,7 +706,7 @@ export function getOptimalPyramidLevel(pyramid, samplesPerPixel) {
  * @param {number} endSample - Exclusive end sample index.
  * @returns {{min: number, max: number}} or null when range is empty/invalid.
  */
-export function getMinMaxFromPyramid(pyramid, rawSamples, startSample, endSample) {
+export function getMinMaxFromPyramid(pyramid, rawSamples, startSample, endSample, levelIndex) {
   if (!pyramid || !pyramid.levels || pyramid.levels.length === 0) return null;
   if (!Number.isFinite(startSample) || !Number.isFinite(endSample)) return null;
   if (endSample <= startSample || startSample < 0 || endSample > pyramid.sampleCount)
@@ -716,21 +716,28 @@ export function getMinMaxFromPyramid(pyramid, rawSamples, startSample, endSample
   const end = Math.min(Math.ceil(endSample), pyramid.sampleCount);
   if (end <= start) return null;
 
-  // Pick the level whose bucket size is the smallest multiple of baseBlockSize
-  // that is >= the range size, so each bucket fully covers a sub-range.
-  const rangeSize = end - start;
-  let bestLevel = pyramid.levels.length - 1;
-  let bestBucketSize = pyramid.baseBlockSize * (2 ** (pyramid.levels.length - 1));
-  for (let k = 0; k < pyramid.levels.length; k += 1) {
-    const bucketSize = pyramid.baseBlockSize * (2 ** k);
-    if (bucketSize >= rangeSize) {
-      bestLevel = k;
-      bestBucketSize = bucketSize;
-      break;
+  // Use the provided level index when given, otherwise pick the best one.
+  let level;
+  let bestBucketSize;
+  if (Number.isFinite(levelIndex) && levelIndex >= 0 && levelIndex < pyramid.levels.length) {
+    level = pyramid.levels[levelIndex];
+    bestBucketSize = pyramid.baseBlockSize * (2 ** levelIndex);
+  } else {
+    // Pick the level whose bucket size is the smallest multiple of baseBlockSize
+    // that is >= the range size, so each bucket fully covers a sub-range.
+    const rangeSize = end - start;
+    let bestLevel = pyramid.levels.length - 1;
+    bestBucketSize = pyramid.baseBlockSize * (2 ** (pyramid.levels.length - 1));
+    for (let k = 0; k < pyramid.levels.length; k += 1) {
+      const bucketSize = pyramid.baseBlockSize * (2 ** k);
+      if (bucketSize >= rangeSize) {
+        bestLevel = k;
+        bestBucketSize = bucketSize;
+        break;
+      }
     }
+    level = pyramid.levels[bestLevel];
   }
-
-  const level = pyramid.levels[bestLevel];
   const startBucket = Math.floor(start / bestBucketSize);
   const endBucket = Math.floor((end - 1) / bestBucketSize);
 
