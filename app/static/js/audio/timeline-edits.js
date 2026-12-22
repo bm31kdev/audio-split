@@ -6,6 +6,7 @@ import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelin
 import { clearTimelineCutMarkers, getTimelineSegments } from './timeline-cuts.js';
 import { drawWaveform } from './waveform-view.js';
 import { updateRegionSelection } from './region-selection.js';
+import { renderRegionVisuals } from './timeline-visuals.js';
 let timelineFadeDragState = null;
 
 // Generate SVG path for a fade curve.
@@ -40,6 +41,7 @@ export function setTimelineSelection(name, startSeconds, endSeconds) {
   else timelineSelections.delete(name);
   updateRegionSelection(name);
   renderTimelineFadeHandles(name);
+  renderRegionVisuals(name);
   return true;
 }
 
@@ -55,7 +57,10 @@ function renderTimelineEdits(name) {
   if (!ranges.length) {
     tracks[name] = source;
     invalidatePyramidForTrack(name);
+    drawWaveform(name, source);
     updateRegionSelection(name);
+    renderRegionVisuals(name);
+    updateLiveMix();
     return true;
   }
   const rendered = audioCtx.createBuffer(source.numberOfChannels, source.length, source.sampleRate);
@@ -69,6 +74,7 @@ function renderTimelineEdits(name) {
   invalidatePyramidForTrack(name);
   drawWaveform(name, rendered);
   updateRegionSelection(name);
+  renderRegionVisuals(name);
   updateLiveMix();
   return true;
 }
@@ -544,6 +550,7 @@ export function renderTimelineFadeHandles(name, focusKey = null) {
     layer.append(control);
   }
   if (focusKey) layer.querySelector(`[data-fade-key="${focusKey}"]`)?.focus({ preventScroll: true });
+  renderRegionVisuals(name);
 }
 
 onLanguageChange(() => Object.keys(tracks).forEach(name => renderTimelineFadeHandles(name)));
@@ -560,6 +567,7 @@ export function silenceTimelineSelection(name) {
   if (ranges.length > 10_000) return false;
   timelineSilenceRanges.set(name, ranges);
   renderTimelineEdits(name);
+  renderRegionVisuals(name);
   markProjectDirty();
   return true;
 }
@@ -569,6 +577,7 @@ export function clearTimelineSelection(name) {
 }
 
 /** Restore one track's waveform edits to its decoded project audio. */
+
 export function resetTimelineTrackEdits(name) {
   const source = timelineBaseBuffers.get(name);
   if (!source || !tracks[name]) return false;
@@ -579,6 +588,7 @@ export function resetTimelineTrackEdits(name) {
   invalidatePyramidForTrack(name);
   drawWaveform(name, source);
   updateRegionSelection(name);
+  renderRegionVisuals(name);
   if (playing && audioCtx) seekMix(playheadOffset);
   else updateLiveMix();
   return true;
@@ -748,7 +758,7 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
   const stage = document.querySelector(`[data-waveform="${name}"]`)?.closest('.waveform-stage');
   const buffer = tracks[name];
   if (!stage || !buffer || buffer.duration <= 0) return;
-  
+
   const cfList1 = timelineCrossfades.get(name);
   if (!cfList1 || !cfList1.length) {
     const existingLayer = stage.querySelector('[data-crossfade-handles]');
@@ -758,11 +768,10 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
     }
     return;
   }
-  
-  // Find the segment boundaries to place crossfades
+
   const segments = getTimelineSegments(name);
   if (segments.length < 2) return;
-  
+
   const existingLayer = stage.querySelector('[data-crossfade-handles]');
   let layer = existingLayer;
   if (!layer) {
@@ -774,45 +783,42 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
   }
   layer.hidden = false;
   layer.replaceChildren();
-  
+
   const cfList2 = timelineCrossfades.get(name) || [];
   const trackLabel = t(stemInfo[name]?.titleKey || 'stem.accompaniment');
-  
+
   for (const cf of cfList2) {
-    // Find the boundary between the two regions
     const boundary = findCrossfadeSegmentBoundary(name, cf.regionIdA, cf.regionIdB);
     if (!boundary) continue;
-    
+
     const startRatio = boundary.startSeconds / buffer.duration;
     const endRatio = boundary.endSeconds / buffer.duration;
     const centerRatio = (startRatio + endRatio) / 2;
-    
+
     const control = document.createElement('div');
     control.className = 'timeline-crossfade-control';
     control.style.left = `${centerRatio * 100}%`;
-    control.style.width = `${Math.max(20, Math.abs(100 - 0))}%`; // Fixed width for crossfade
-    
-    // SVG for crossfade curve
+    control.style.width = `${Math.max(20, Math.abs(100 - 0))}%`;
+
     const ramp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     ramp.classList.add('timeline-crossfade-ramp');
     ramp.setAttribute('viewBox', '0 0 100 100');
     ramp.setAttribute('preserveAspectRatio', 'none');
     ramp.setAttribute('fill', 'none');
     ramp.setAttribute('aria-hidden', 'true');
-    
-    // Crossfade curve - goes from 0 to 100
+
     const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     curve.classList.add('timeline-crossfade-curve');
-    curve.setAttribute('d', `M 0 100 Q 50 0 100 0`); // Simple curve for now
+    curve.setAttribute('d', 'M 0 100 Q 50 0 100 0');
     ramp.append(curve);
-    
-    // Handle in the middle
+
     const handle = document.createElement('button');
     handle.type = 'button';
     handle.className = 'timeline-crossfade-handle';
     handle.dataset.crossfadeHandle = name;
-    handle.dataset.regionIdA = crossfade.regionIdA;
-    handle.dataset.regionIdB = crossfade.regionIdB;
+    handle.dataset.regionIdA = cf.regionIdA;
+    handle.dataset.regionIdB = cf.regionIdB;
+    handle.dataset.crossfadeKey = `${cf.regionIdA}|${cf.regionIdB}`;
     handle.style.left = '50%';
     handle.style.top = '50%';
     handle.style.transform = 'translate(-50%, -50%)';
@@ -820,28 +826,27 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
     handle.setAttribute('tabindex', '0');
     handle.setAttribute('aria-label', t('timeline.crossfadeHandleLabel', {
       track: trackLabel,
-      regionA: crossfade.regionIdA,
-      regionB: crossfade.regionIdB,
+      regionA: cf.regionIdA,
+      regionB: cf.regionIdB,
     }));
     handle.setAttribute('aria-valuemin', '0');
     handle.setAttribute('aria-valuemax', '1');
-    handle.setAttribute('aria-valuenow', String(crossfade.position));
-    handle.setAttribute('aria-valuetext', t('timeline.crossfadeValue', { 
-      position: (crossfade.position * 100).toFixed(0) + '%',
-      duration: formatTimelineTick(crossfade.durationSeconds, 0.01)
+    handle.setAttribute('aria-valuenow', String(cf.position));
+    handle.setAttribute('aria-valuetext', t('timeline.crossfadeValue', {
+      position: `${(cf.position * 100).toFixed(0)}%`,
+      duration: formatTimelineTick(cf.durationSeconds, 0.01),
     }));
     handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Home End');
-    
+
     const label = document.createElement('span');
     label.className = 'timeline-crossfade-label';
-    label.textContent = `↔ ${formatTimelineTick(crossfade.durationSeconds, 0.01)}`;
-    
+    label.textContent = `↔ ${formatTimelineTick(cf.durationSeconds, 0.01)}`;
+
     control.append(handle);
     control.append(ramp);
     control.append(label);
     layer.append(control);
-    
-    // Add event listeners for dragging
+
     let isDragging = false;
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
@@ -850,32 +855,23 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
       isDragging = true;
       handle.setPointerCapture(event.pointerId);
     });
-    
+
     handle.addEventListener('pointermove', event => {
       if (!isDragging) return;
-      // Update position based on drag
     });
-    
-    handle.addEventListener('pointerup', () => {
+
+    handle.addEventListener('pointerup', event => {
       if (isDragging) {
         isDragging = false;
-        handle.releasePointerCapture(event.pointerId);
+        try { handle.releasePointerCapture(event.pointerId); } catch {}
         markProjectDirty();
       }
     });
-    
-    // Right-click for curve selection — integrated modal styled like the app
+
     handle.addEventListener('contextmenu', event => {
       event.preventDefault();
       event.stopPropagation();
-
-      const records = timelineCrossfades.get(name);
-      const current = records.find(cf => 
-        (cf.regionIdA === crossfade.regionIdA && cf.regionIdB === crossfade.regionIdB) ||
-        (cf.regionIdA === crossfade.regionIdB && cf.regionIdB === crossfade.regionIdA)
-      );
-      const currentCurve = crossfade.curve || 'equal-power';
-
+      const currentCurve = cf.curve || 'equal-power';
       openCurveModal(
         name,
         'crossfade',
@@ -883,10 +879,10 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
         t('timeline.curveModal.descriptionCrossfade'),
         CROSSFADE_CURVES,
         currentCurve,
-        (curve) => {
-          const changed = updateTimelineCrossfade(name, crossfade.regionIdA, crossfade.regionIdB, { curve });
+        (selectedCurve) => {
+          const changed = updateTimelineCrossfade(name, cf.regionIdA, cf.regionIdB, { curve: selectedCurve });
           if (changed) {
-            renderTimelineCrossfadeHandles(name, `${crossfade.regionIdA}|${crossfade.regionIdB}`);
+            renderTimelineCrossfadeHandles(name, `${cf.regionIdA}|${cf.regionIdB}`);
             markProjectDirty();
           }
           return changed;
@@ -896,7 +892,7 @@ export function renderTimelineCrossfadeHandles(name, focusKey = null) {
       );
     });
   }
-  
+
   if (focusKey) layer.querySelector(`[data-crossfade-key="${focusKey}"]`)?.focus({ preventScroll: true });
 }
 
@@ -970,6 +966,7 @@ export function trimTimelineSelection(name, leftTrimSeconds = 0, rightTrimSecond
   timelineSelections.set(name, trimmed);
   updateRegionSelection(name);
   renderTimelineFadeHandles(name);
+  renderRegionVisuals(name);
   markProjectDirty();
   status(t('timeline.trimRegionDone', {
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
@@ -1016,6 +1013,7 @@ export function rippleDeleteTimelineSelection(name) {
   for (const trackName of Object.keys(tracks)) {
     updateRegionSelection(trackName);
     renderTimelineFadeHandles(trackName);
+    renderRegionVisuals(trackName);
   }
   markProjectDirty();
   status(t('timeline.rippleDeleteDone', {

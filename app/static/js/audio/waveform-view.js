@@ -7,10 +7,12 @@ import { automationBaseValue, automationRanges } from './automation-model.js';
 import { updateRegionSelection } from './region-selection.js';
 import { getTimelineSegments, renderTimelineCutMarkers } from './timeline-cuts.js';
 import { renderTimelineFadeHandles, getTimelineSelection } from './timeline-edits.js';
+import { renderRegionVisuals } from './timeline-visuals.js';
 
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
   const canvas = document.querySelector(`[data-waveform="${name}"]`), ratio = devicePixelRatio || 1;
+  if (!canvas) return;
   renderTimelineCutMarkers(name);
   const width = Math.max(120, canvas.clientWidth), height = Math.max(40, canvas.clientHeight);
   const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
@@ -110,6 +112,7 @@ export function drawWaveform(name, buffer) {
     });
   }
   updateRegionSelection(name);
+  renderRegionVisuals(name);
 }
 export function setTimelineTrackZoom(track, zoomLevel, anchorRatio) {
   const waveArea = track?.querySelector('.wave-area');

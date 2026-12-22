@@ -5,6 +5,7 @@ import { lucideIcon } from './lucide.js';
 import { formatTimelineTick } from './timeline-units.mjs';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
+import { renderRegionVisuals } from './audio/timeline-visuals.js';
 
 // Visibilité des pistes (état purement visuel : l'audio continue de jouer).
 export const trackVisibility = new Map();
@@ -328,7 +329,7 @@ export function renderTracks(names, savedControls = {}) {
   document.querySelectorAll('[data-mute]').forEach(button => button.onclick = () => {
     const muted = button.getAttribute('aria-pressed') === 'true', nextMuted = !muted, name = button.dataset.mute;
     const label = t(nextMuted ? 'control.unmute' : 'control.mute', { track: t(stemInfo[name].titleKey) });
-    button.setAttribute('aria-pressed', String(nextMuted)); button.setAttribute('aria-label', label); button.title = label; button.innerHTML = speakerIcon(nextMuted); updateLiveMix(); markProjectDirty();
+    button.setAttribute('aria-pressed', String(nextMuted)); button.setAttribute('aria-label', label); button.title = label; button.innerHTML = speakerIcon(nextMuted); updateLiveMix(); renderRegionVisuals(name); markProjectDirty();
   });
   document.querySelectorAll('[data-solo]').forEach(button => button.onclick = () => {
     const solo = button.getAttribute('aria-pressed') !== 'true', name = button.dataset.solo;
