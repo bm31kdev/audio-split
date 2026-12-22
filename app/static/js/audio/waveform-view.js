@@ -210,8 +210,9 @@ export function bindTrackTimelineZoom() {
     // Force synchronous layout update so scrollWidth reflects the new content width.
     contentEl?.offsetWidth;
     const name = track.dataset.track, buffer = tracks[name];
-    if (buffer) drawWaveform(name, buffer);
-    const nextContentWidth = previousWidth * next;
+    // Mesurer le vrai nextContentWidth après le reflow (la largeur du contenu
+    // a été modifiée par contentEl.style.width ci-dessus).
+    const nextContentWidth = waveArea.scrollWidth;
     waveArea.scrollLeft = calculateZoomScrollLeft({
       scrollLeft: waveArea.scrollLeft,
       viewportWidth: waveArea.clientWidth,
@@ -220,6 +221,7 @@ export function bindTrackTimelineZoom() {
       nextContentWidth,
       anchorRatio: ratio,
     });
+    if (buffer) drawWaveform(name, buffer);
     updatePlayheads();
   };
   let observer = tracksRoot._timelineZoomObserver;

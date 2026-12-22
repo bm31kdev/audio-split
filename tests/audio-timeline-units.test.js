@@ -665,3 +665,62 @@ test('getMinMaxFromPyramid returns correct min/max for a known range', async () 
   assert.equal(r3.min, -1);
   assert.equal(r3.max, 1);
 });
+
+test('calculateZoomScrollLeft preserves anchor when zooming in with true nextContentWidth', async () => {
+  const { calculateZoomScrollLeft } = await import(unitsUrl.href);
+  // previousWidth = 1500 (zoom 1.5x), next = 2x => real nextContentWidth = 2000
+  // pointerX at 250 => anchorRatio = (500 + 250) / 1500 = 0.5
+  const result = calculateZoomScrollLeft({
+    scrollLeft: 500,
+    viewportWidth: 500,
+    pointerOffset: 250,
+    previousContentWidth: 1500,
+    nextContentWidth: 2000,
+    anchorRatio: 0.5,
+  });
+  assert.equal(result, 750);
+});
+
+test('calculateZoomScrollLeft preserves anchor when zooming out with true nextContentWidth', async () => {
+  const { calculateZoomScrollLeft } = await import(unitsUrl.href);
+  // previousWidth = 2000 (zoom 2x), next = 1.5x => real nextContentWidth = 1500
+  // pointerX at 250 => anchorRatio = (1000 + 250) / 2000 = 0.625
+  const result = calculateZoomScrollLeft({
+    scrollLeft: 1000,
+    viewportWidth: 500,
+    pointerOffset: 250,
+    previousContentWidth: 2000,
+    nextContentWidth: 1500,
+    anchorRatio: 0.625,
+  });
+  assert.equal(result, 687.5);
+});
+
+test('calculateZoomScrollLeft clamps at maxScrollLeft when content fits viewport', async () => {
+  const { calculateZoomScrollLeft } = await import(unitsUrl.href);
+  // nextContentWidth = 500 = viewportWidth => maxScrollLeft = 0
+  const result = calculateZoomScrollLeft({
+    scrollLeft: 500,
+    viewportWidth: 500,
+    pointerOffset: 0,
+    previousContentWidth: 500,
+    nextContentWidth: 500,
+    anchorRatio: 0,
+  });
+  assert.equal(result, 0);
+});
+
+test('calculateZoomScrollLeft handles zoom from 1x to 2x with anchor at left edge', async () => {
+  const { calculateZoomScrollLeft } = await import(unitsUrl.href);
+  // previousWidth = 1000 (zoom 1x), next = 2x => real nextContentWidth = 2000
+  // anchorRatio = 0 (pointer at left edge)
+  const result = calculateZoomScrollLeft({
+    scrollLeft: 0,
+    viewportWidth: 500,
+    pointerOffset: 0,
+    previousContentWidth: 1000,
+    nextContentWidth: 2000,
+    anchorRatio: 0,
+  });
+  assert.equal(result, 0);
+});
