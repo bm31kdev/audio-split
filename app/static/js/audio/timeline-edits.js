@@ -1,4 +1,4 @@
-import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes } from '../audio-engine.js';
+import { $, tracks, audioCtx, playing, playheadOffset, playStartedAt, formatTime, timelineDuration, markProjectDirty, updatePlayheads, updateLiveMix, seekMix, status, stemInfo, liveNodes, invalidatePyramidForTrack } from '../audio-engine.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { createTimelineSelection, normalizeTimelineFades, normalizeTimelineSilenceRanges, updateTimelineFadeDuration, applyTimelineSilenceRanges, formatTimelineTick, FADE_CURVES, normalizeTimelineCrossfades, createTimelineCrossfade, removeTimelineCrossfade, CROSSFADE_CURVES, getFadeCurveProgress, getFadeEnvelopeAt, trimTimelineRegion, rippleTimelineSelections } from '../timeline-units.mjs';
 import { updateTimelineCrossfade as updateTimelineCrossfadeCore } from '../timeline-units.mjs';
@@ -54,6 +54,7 @@ function renderTimelineEdits(name) {
   const ranges = timelineSilenceRanges.get(name) || [];
   if (!ranges.length) {
     tracks[name] = source;
+    invalidatePyramidForTrack(name);
     updateRegionSelection(name);
     return true;
   }
@@ -65,6 +66,7 @@ function renderTimelineEdits(name) {
     rendered.copyToChannel(samples, channel);
   }
   tracks[name] = rendered;
+  invalidatePyramidForTrack(name);
   drawWaveform(name, rendered);
   updateRegionSelection(name);
   updateLiveMix();
@@ -574,6 +576,7 @@ export function resetTimelineTrackEdits(name) {
   timelineFades.delete(name);
   timelineSelections.delete(name);
   tracks[name] = source;
+  invalidatePyramidForTrack(name);
   drawWaveform(name, source);
   updateRegionSelection(name);
   if (playing && audioCtx) seekMix(playheadOffset);

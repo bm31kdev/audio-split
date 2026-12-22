@@ -1,4 +1,4 @@
-import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform } from './audio-engine.js';
+import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack } from './audio-engine.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
 import { formatTimelineTick } from './timeline-units.mjs';
@@ -237,6 +237,7 @@ export function resetTrackCurves(name, lane) {
     state.activeEffects = [];
     effectsByTrack[name] = { ...effectDefaults };
     resetTimelineTrackEdits(name);
+    invalidatePyramidForTrack(name);
   } else {
     if (state.lanes) delete state.lanes[lane];
     if (Object.hasOwn(effectDefaults, lane)) effectsByTrack[name][lane] = effectDefaults[lane];

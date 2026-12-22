@@ -618,3 +618,132 @@ export function removeTimelineCrossfade(crossfades, regionIdA, regionIdB) {
   return { crossfades: updated, changed: true };
 }
 
+/**
+ * Build a min/max pyramid for fast waveform rendering.
+ *
+ * Levels are stored as Float32Array pairs [min0, max0, min1, max1, ...] per
+ * bucket. Level 0 uses buckets of `baseBlockSize` samples (default 64), each
+ * subsequent level doubles the bucket size. There is no per-sample level 0 to
+ * avoid doubling memory usage; when samplesPerPixel < baseBlockSize the raw
+ * buffer samples are read directly instead.
+ *
+ * @param {AudioBuffer} buffer - Decoded audio buffer (channel 0 is used).
+ * @param {Object} [options] - Options
+ * @param {number} [options.baseBlockSize=64] - Bucket size in samples at level 0.
+ * @returns {Object} { baseBlockSize, sampleCount, sampleRate, levels }
+ */
+export function buildMinMaxPyramid(buffer, options = {}) {
+  const baseBlockSize = Number.isFinite(options.baseBlockSize)
+    && options.baseBlockSize > 0 ? Math.floor(options.baseBlockSize) : 64;
+  const channelData = buffer.getChannelData(0);
+  const sampleCount = channelData.length;
+  const sampleRate = buffer.sampleRate;
+  const levels = [];
+
+  if (sampleCount === 0) {
+    return { baseBlockSize, sampleCount: 0, sampleRate, levels: [] };
+  }
+
+  let blockSize = baseBlockSize;
+  while (blockSize <= sampleCount) {
+    const bucketCount = Math.ceil(sampleCount / blockSize);
+    const level = new Float32Array(bucketCount * 2);
+    for (let b = 0; b < bucketCount; b += 1) {
+      const start = b * blockSize;
+      const end = Math.min(start + blockSize, sampleCount);
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = start; i < end; i += 1) {
+        const v = channelData[i];
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      if (!Number.isFinite(min)) min = 0;
+      if (!Number.isFinite(max)) max = 0;
+      level[2 * b] = min;
+      level[2 * b + 1] = max;
+    }
+    levels.push(level);
+    if (bucketCount <= 1) break;
+    blockSize *= 2;
+  }
+
+  return { baseBlockSize, sampleCount, sampleRate, levels };
+}
+
+/**
+ * Pick the pyramid level whose bucket size is the smallest power-of-two
+ * multiple of baseBlockSize that is >= samplesPerPixel. If samplesPerPixel is
+ * below baseBlockSize, return null (read raw samples directly). If samplesPerPixel
+ * exceeds the largest bucket, return the last level.
+ * @param {Object} pyramid - Result of buildMinMaxPyramid.
+ * @param {number} samplesPerPixel - Average samples per display pixel.
+ * @returns {number|null} Level index, or null when raw samples should be used.
+ */
+export function getOptimalPyramidLevel(pyramid, samplesPerPixel) {
+  if (!pyramid || !pyramid.levels || pyramid.levels.length === 0) return null;
+  if (!Number.isFinite(samplesPerPixel) || samplesPerPixel <= 0) return null;
+  if (samplesPerPixel < pyramid.baseBlockSize) return null;
+
+  let best = pyramid.levels.length - 1;
+  for (let k = 0; k < pyramid.levels.length; k += 1) {
+    const bucketSize = pyramid.baseBlockSize * (2 ** k);
+    if (bucketSize >= samplesPerPixel) {
+      best = k;
+      break;
+    }
+  }
+  return best;
+}
+
+/**
+ * Get the min/max gain over a sample range [startSample, endSample) using the
+ * pyramid when possible, falling back to raw samples otherwise.
+ * @param {Object} pyramid - Result of buildMinMaxPyramid.
+ * @param {Float32Array} rawSamples - Raw channel 0 samples (used when pyramid
+ *   cannot cover the range precisely).
+ * @param {number} startSample - Inclusive start sample index.
+ * @param {number} endSample - Exclusive end sample index.
+ * @returns {{min: number, max: number}} or null when range is empty/invalid.
+ */
+export function getMinMaxFromPyramid(pyramid, rawSamples, startSample, endSample) {
+  if (!pyramid || !pyramid.levels || pyramid.levels.length === 0) return null;
+  if (!Number.isFinite(startSample) || !Number.isFinite(endSample)) return null;
+  if (endSample <= startSample || startSample < 0 || endSample > pyramid.sampleCount)
+    return null;
+
+  const start = Math.floor(Math.max(0, startSample));
+  const end = Math.min(Math.ceil(endSample), pyramid.sampleCount);
+  if (end <= start) return null;
+
+  // Pick the level whose bucket size is the smallest multiple of baseBlockSize
+  // that is >= the range size, so each bucket fully covers a sub-range.
+  const rangeSize = end - start;
+  let bestLevel = pyramid.levels.length - 1;
+  let bestBucketSize = pyramid.baseBlockSize * (2 ** (pyramid.levels.length - 1));
+  for (let k = 0; k < pyramid.levels.length; k += 1) {
+    const bucketSize = pyramid.baseBlockSize * (2 ** k);
+    if (bucketSize >= rangeSize) {
+      bestLevel = k;
+      bestBucketSize = bucketSize;
+      break;
+    }
+  }
+
+  const level = pyramid.levels[bestLevel];
+  const startBucket = Math.floor(start / bestBucketSize);
+  const endBucket = Math.floor((end - 1) / bestBucketSize);
+
+  let min = Infinity;
+  let max = -Infinity;
+  for (let b = startBucket; b <= endBucket; b += 1) {
+    const vMin = level[2 * b];
+    const vMax = level[2 * b + 1];
+    if (vMin < min) min = vMin;
+    if (vMax > max) max = vMax;
+  }
+  if (!Number.isFinite(min)) min = 0;
+  if (!Number.isFinite(max)) max = 0;
+  return { min, max };
+}
+

@@ -2,7 +2,7 @@ import {
   $, tracks, effectsByTrack, automationByTrack, MAX_DECODED_STEM_BYTES,
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
-  autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets,
+  autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets, clearAllPyramids,
 } from '../audio-engine.js';
 import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton } from '../track-state.js';
 import { getLanguage, t } from '../i18n.js';
@@ -46,6 +46,7 @@ export function createProjectLoader({ state, deps }) {
       if (decodedStemBytes + largestDownloadBytes > MAX_DECODED_STEM_BYTES) throw new StudioUiError('memory', t('status.decodeMemoryLimit'));
       ensureAudioContext();
       clearMixerForReplacement();
+      clearAllPyramids();
       setSmoothingOptions(project.smoothing || {});
       status(getLanguage() === 'en' ? 'Loading project audio…' : 'Chargement de l’audio du projet…');
       const decoded = [];

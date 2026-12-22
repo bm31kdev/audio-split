@@ -567,3 +567,101 @@ test('track visibility toggles between visible and hidden', () => {
   visible = !visible;
   assert.equal(visible, true);
 });
+
+function makeBuffer(samples) {
+  return {
+    getChannelData: () => new Float32Array(samples),
+    sampleRate: 44100,
+    duration: samples.length / 44100,
+  };
+}
+
+test('buildMinMaxPyramid builds levels with base block size 64 and no per-sample level', async () => {
+  const { buildMinMaxPyramid } = await import(unitsUrl.href);
+  const samples = new Float32Array(128);
+  for (let i = 0; i < 128; i += 1) samples[i] = Math.sin(i / 10);
+  const buffer = makeBuffer(samples);
+  const pyramid = buildMinMaxPyramid(buffer);
+  assert.equal(pyramid.baseBlockSize, 64);
+  assert.equal(pyramid.sampleCount, 128);
+  assert.equal(pyramid.sampleRate, 44100);
+  // Level 0: 128/64 = 2 buckets => 4 values
+  assert.equal(pyramid.levels[0].length, 4);
+  // Level 1: ceil(2/2) = 1 bucket => 2 values
+  assert.equal(pyramid.levels[1].length, 2);
+  // No per-sample level (level 0 buckets are 64 samples)
+  assert.ok(pyramid.levels.length >= 1);
+});
+
+test('buildMinMaxPyramid computes exact min/max per bucket', async () => {
+  const { buildMinMaxPyramid } = await import(unitsUrl.href);
+  // 4 samples: min=-1, max=1 in first bucket of 2; min=-0.5, max=0.5 in second
+  const samples = new Float32Array([1, -1, 0.5, -0.5]);
+  const buffer = makeBuffer(samples);
+  const pyramid = buildMinMaxPyramid(buffer, { baseBlockSize: 2 });
+  assert.equal(pyramid.levels[0].length, 4);
+  assert.equal(pyramid.levels[0][0], -1);
+  assert.equal(pyramid.levels[0][1], 1);
+  assert.equal(pyramid.levels[0][2], -0.5);
+  assert.equal(pyramid.levels[0][3], 0.5);
+});
+
+test('buildMinMaxPyramid handles empty buffer', async () => {
+  const { buildMinMaxPyramid } = await import(unitsUrl.href);
+  const buffer = makeBuffer(new Float32Array(0));
+  const pyramid = buildMinMaxPyramid(buffer);
+  assert.equal(pyramid.sampleCount, 0);
+  assert.deepEqual(pyramid.levels, []);
+});
+
+test('getOptimalPyramidLevel returns null when samplesPerPixel below baseBlockSize', async () => {
+  const { buildMinMaxPyramid, getOptimalPyramidLevel } = await import(unitsUrl.href);
+  const buffer = makeBuffer(new Float32Array(128));
+  const pyramid = buildMinMaxPyramid(buffer);
+  assert.equal(getOptimalPyramidLevel(pyramid, 10), null); // < 64
+  assert.equal(getOptimalPyramidLevel(pyramid, 0), null);
+  assert.equal(getOptimalPyramidLevel(pyramid, -1), null);
+});
+
+test('getOptimalPyramidLevel selects smallest bucket >= samplesPerPixel', async () => {
+  const { buildMinMaxPyramid, getOptimalPyramidLevel } = await import(unitsUrl.href);
+  const buffer = makeBuffer(new Float32Array(1024));
+  const pyramid = buildMinMaxPyramid(buffer); // baseBlockSize=64
+  // 64 samples/bucket at level 0
+  assert.equal(getOptimalPyramidLevel(pyramid, 64), 0);
+  // 65 samples/pixel -> next level (128)
+  assert.equal(getOptimalPyramidLevel(pyramid, 65), 1);
+  // 128 -> level 1
+  assert.equal(getOptimalPyramidLevel(pyramid, 128), 1);
+  // 200 -> level 2 (256)
+  assert.equal(getOptimalPyramidLevel(pyramid, 200), 2);
+});
+
+test('getMinMaxFromPyramid returns null for invalid ranges', async () => {
+  const { buildMinMaxPyramid, getMinMaxFromPyramid } = await import(unitsUrl.href);
+  const buffer = makeBuffer(new Float32Array([1, -1, 0.5, -0.5]));
+  const pyramid = buildMinMaxPyramid(buffer, { baseBlockSize: 2 });
+  assert.equal(getMinMaxFromPyramid(pyramid, new Float32Array(), 0, 0), null);
+  assert.equal(getMinMaxFromPyramid(pyramid, new Float32Array(), -1, 2), null);
+  assert.equal(getMinMaxFromPyramid(pyramid, new Float32Array(), 0, 5), null); // beyond length
+  assert.equal(getMinMaxFromPyramid(null, new Float32Array(), 0, 1), null);
+});
+
+test('getMinMaxFromPyramid returns correct min/max for a known range', async () => {
+  const { buildMinMaxPyramid, getMinMaxFromPyramid } = await import(unitsUrl.href);
+  const samples = new Float32Array([1, -1, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75]);
+  const buffer = makeBuffer(samples);
+  const pyramid = buildMinMaxPyramid(buffer, { baseBlockSize: 2 });
+  // Range [0, 2) covers bucket 0: min=-1, max=1
+  const r1 = getMinMaxFromPyramid(pyramid, samples, 0, 2);
+  assert.equal(r1.min, -1);
+  assert.equal(r1.max, 1);
+  // Range [2, 4) covers bucket 1: min=-0.5, max=0.5
+  const r2 = getMinMaxFromPyramid(pyramid, samples, 2, 4);
+  assert.equal(r2.min, -0.5);
+  assert.equal(r2.max, 0.5);
+  // Range [0, 4) covers both buckets: min=-1, max=1
+  const r3 = getMinMaxFromPyramid(pyramid, samples, 0, 4);
+  assert.equal(r3.min, -1);
+  assert.equal(r3.max, 1);
+});
