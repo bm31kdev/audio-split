@@ -2,6 +2,7 @@ import { createSpatialAudition, DEFAULT_SPATIAL_STYLE, DEFAULT_SPATIAL_WAYPOINTS
 import { DEFAULT_SPATIAL_VIEW, TOP_SPATIAL_VIEW, drawSpatialGrid, drawSpatialListener, projectSpatial, splitSpatialPath, unprojectSpatial } from './spatial-view.js';
 import { getLanguage, onLanguageChange, t } from '../i18n.js';
 import { bindModalAccessibility } from '../modal-manager.js';
+import { lucideIcon } from '../lucide.js';
 
 import { AXES, clamp, elevation, angle, spherical, describeDirection } from './spatial-geometry.js';
 
@@ -156,7 +157,7 @@ export function createSpatialSceneModal(trigger, { getInitialScene, getTrackOpti
         ${points.length > 1 ? `
           <button class="spatial-waypoint-remove" type="button" data-button-variant="danger" data-button-size="small-icon" data-remove-point="${index}"
                   aria-label="${t('spatial.removePosition', { number: index + 1 })}">
-            <svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+            ${lucideIcon('x')}
           </button>` : ''}
       </div>`).join('');
     emptyScene.hidden = points.length > 0;

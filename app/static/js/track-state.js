@@ -468,7 +468,7 @@ export function renderTracks(names, savedControls = {}) {
     closeBtn.setAttribute('data-modal-close', '');
     closeBtn.setAttribute('aria-label', 'Fermer');
     closeBtn.setAttribute('title', 'Fermer');
-    closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+    closeBtn.innerHTML = lucideIcon('x');
 
     const content = document.createElement('div');
     content.className = 'interaction-content';

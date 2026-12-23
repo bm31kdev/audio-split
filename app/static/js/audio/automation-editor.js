@@ -8,6 +8,7 @@ import { formatTimelineTick, moveTimelineSelectionBoundary } from '../timeline-u
 import { getLanguage, t } from '../i18n.js';
 import { updateRegionSelection } from './region-selection.js';
 import { ensureVocalPitchWorklet } from '../effects/vocal-pitch-echo.js';
+import { lucideIcon } from '../lucide.js';
 let automationDragState = null, regionSelectionDragState = null;
 export function automationCoordinates(event, canvas) {
   const name = canvas?.dataset.waveform, buffer = tracks[name];
@@ -518,7 +519,7 @@ function openTrimModal(name) {
   closeBtn.setAttribute('data-modal-close', '');
   closeBtn.setAttribute('aria-label', t('interaction.close'));
   closeBtn.title = t('interaction.close');
-  closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+  closeBtn.innerHTML = lucideIcon('x');
 
   const content = document.createElement('div');
   content.className = 'interaction-content';
@@ -675,7 +676,7 @@ function openRippleDeleteModal(name) {
   closeBtn.setAttribute('data-modal-close', '');
   closeBtn.setAttribute('aria-label', t('interaction.close'));
   closeBtn.title = t('interaction.close');
-  closeBtn.innerHTML = '<svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
+  closeBtn.innerHTML = lucideIcon('x');
 
   const content = document.createElement('div');
   content.className = 'interaction-content';
