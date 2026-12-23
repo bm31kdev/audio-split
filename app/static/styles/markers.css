@@ -1,0 +1,120 @@
+/* Marqueurs nommés et marqueurs de boucle - styles dédiés */
+
+.timeline-markers {
+  position: absolute;
+  z-index: 11;
+  inset: 0;
+  pointer-events: none;
+}
+
+.timeline-named-marker {
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  width: 1px !important;
+  min-width: 1px;
+  max-width: 1px;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 1px;
+  outline: none;
+  transition: left 0.1s ease, opacity 0.2s ease, background-color 0.2s ease;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent;
+  border: none !important;
+  appearance: none;
+  box-sizing: border-box;
+}
+.timeline-named-marker:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.timeline-named-marker:hover {
+  width: 2px !important;
+  opacity: 1;
+}
+
+/* Ligne verticale du marqueur (couleur adaptée) */
+.timeline-named-marker::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: currentColor;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* Région de boucle : bande claire avec bordures nettes entre start et end */
+.timeline-loop-region {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 6px;
+  pointer-events: none;
+  transition: left 0.1s ease, width 0.1s ease, opacity 0.2s ease;
+  overflow: hidden;
+}
+.timeline-loop-region:hover {
+  opacity: 0.9;
+}
+
+/* Poignées de boucle pour redimensionner */
+.timeline-loop-handle {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 14px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  border-radius: 1px;
+  outline: none;
+  z-index: 12;
+}
+.timeline-loop-handle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.timeline-loop-handle-left { left: -7px; }
+.timeline-loop-handle-right { right: -7px; }
+
+/* Libellé de marqueur nommé : badge au-dessus de la ligne */
+.timeline-marker-label {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 700 9px Consolas, 'Courier New', monospace;
+  color: #eaffbd;
+  background: rgb(25 31 19 / 92%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgb(215 255 84 / 44%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 24%);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Libellé de boucle au centre de la région */
+.timeline-loop-label {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font: 700 9px Consolas, 'Courier New', monospace;
+  color: #eaffbd;
+  background: rgba(25 31 19 / 90%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(215 255 84 / 55%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+  pointer-events: none;
+  user-select: none;
+}

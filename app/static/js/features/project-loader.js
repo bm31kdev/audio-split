@@ -3,12 +3,14 @@ import {
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
   autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets, clearAllPyramids,
+  addNamedMarker, addLoopMarker, setLoopActive, seekToMarker, seekToLoopStart,
 } from '../audio-engine.js';
 import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton } from '../track-state.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';
 import { setMonoMode, clearMonoBufferCache } from '../audio/mono-mode.js';
+import { normalizeMarkersPayload, renderTrackMarkers, bindMarkerInteractions } from '../audio/timeline-markers.js';
 
 export function createProjectLoader({ state, deps }) {
   const {
@@ -121,6 +123,17 @@ export function createProjectLoader({ state, deps }) {
       restoreTimelineSilenceRanges(project.timelineSilenceRanges || {});
       restoreTimelineFades(project.timelineFades || {});
       restoreTimelineOffsets(project.timelineOffsets || {});
+      normalizeMarkersPayload(project.namedMarkers).forEach(({ name, markers }) => {
+        markers.forEach(m => addNamedMarker(name, m.timeSeconds, m.label, m.color));
+      });
+      normalizeMarkersPayload(project.loopMarkers).forEach(({ name, markers }) => {
+        markers.forEach(l => addLoopMarker(name, l.startSeconds, l.endSeconds, l.label, l.color, l.active !== false));
+      });
+      // Restaurer le rendu visuel des marqueurs et boucles pour chaque piste
+      project.stems.forEach(name => {
+        renderTrackMarkers(name);
+        bindMarkerInteractions(name, id => seekToMarker(name, id), id => seekToLoopStart(name, id));
+      });
       autosaveNotice('ready');
       requestAnimationFrame(() => { project.stems.forEach(name => drawWaveform(name, tracks[name])); project.stems.forEach(refreshAutomation); });
       showAppPage('studio', { updateUrl: false });

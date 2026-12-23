@@ -1,4 +1,4 @@
-import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset } from '../audio-engine.js';
+import { $, tracks, automationByTrack, timelineDuration, playheadOffset, tickStep, automationValue, getAutomationPan, updatePlayheads, getAutomationDragging, getTrackOffset, seekToMarker, seekToLoopStart } from '../audio-engine.js';
 import { timelineSelections, timelineBaseBuffers, timelineSilenceRanges, timelineFades, timelineCutMarkers, timelineSplits } from './timeline-state.js';
 import { calculateZoomScrollLeft, formatTimelineTick, getNextTimelineZoom, buildMinMaxPyramid, getOptimalPyramidLevel, getMinMaxFromPyramid, getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from '../timeline-units.mjs';
 export { getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache };
@@ -8,6 +8,7 @@ import { updateRegionSelection } from './region-selection.js';
 import { getTimelineSegments, renderTimelineCutMarkers } from './timeline-cuts.js';
 import { renderTimelineFadeHandles, getTimelineSelection } from './timeline-edits.js';
 import { renderRegionVisuals } from './timeline-visuals.js';
+import { renderTrackMarkers, bindMarkerInteractions } from './timeline-markers.js';
 
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
@@ -113,6 +114,8 @@ export function drawWaveform(name, buffer) {
   }
   updateRegionSelection(name);
   renderRegionVisuals(name);
+  renderTrackMarkers(name);
+  bindMarkerInteractions(name, id => seekToMarker(name, id), id => seekToLoopStart(name, id));
 }
 export function setTimelineTrackZoom(track, zoomLevel, anchorRatio) {
   const waveArea = track?.querySelector('.wave-area');

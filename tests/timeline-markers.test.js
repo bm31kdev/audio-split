@@ -1,0 +1,368 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+// --- Logique sous test (copie du cœur de timeline-markers.js, testée isolément) ---
+
+const MARKER_PREFIX = 'marker-';
+const LOOP_PREFIX = 'loop-';
+let _nextMarkerEditId = 1;
+
+function sanitizeLabel(label = '') {
+  const cleaned = String(label).trim().slice(0, 60);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function isFiniteTime(value) {
+  return Number.isFinite(value) && value >= 0;
+}
+
+const tracks = {};
+const timelineNamedMarkers = new Map();
+const timelineLoopMarkers = new Map();
+
+function getNamedMarkers(name) {
+  return [...(timelineNamedMarkers.get(name)?.values() || [])];
+}
+
+function getLoopMarkers(name) {
+  return [...(timelineLoopMarkers.get(name)?.values() || [])];
+}
+
+function addNamedMarker(name, timeSeconds, label = '', color = '') {
+  const buffer = tracks[name];
+  if (!buffer || !isFiniteTime(timeSeconds) || timeSeconds > buffer.duration) return null;
+  const cleanLabel = sanitizeLabel(label) || `Marker ${nextMarkerEditId()}`;
+  const id = `${MARKER_PREFIX}${nextMarkerEditId()}`;
+  const marker = Object.freeze({ id, label: cleanLabel, timeSeconds, color: color || '' });
+  let map = timelineNamedMarkers.get(name);
+  if (!map) { map = new Map(); timelineNamedMarkers.set(name, map); }
+  map.set(id, marker);
+  return { ...marker };
+}
+
+function removeNamedMarker(name, id) {
+  const map = timelineNamedMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  map.delete(id);
+  return true;
+}
+
+function updateNamedMarker(name, id, patch = {}) {
+  const map = timelineNamedMarkers.get(name);
+  if (!map || !map.has(id)) return null;
+  const marker = { ...map.get(id) };
+  if (patch.label !== undefined) {
+    const clean = sanitizeLabel(patch.label);
+    if (clean === null) return null;
+    marker.label = clean;
+  }
+  if (patch.timeSeconds !== undefined) {
+    const buffer = tracks[name];
+    if (!buffer || !isFiniteTime(patch.timeSeconds) || patch.timeSeconds > buffer.duration) return null;
+    marker.timeSeconds = patch.timeSeconds;
+  }
+  if (patch.color !== undefined) marker.color = String(patch.color || '');
+  map.set(id, Object.freeze(marker));
+  return { ...marker };
+}
+
+function addLoopMarker(name, startSeconds, endSeconds, label = '', color = '', active = true) {
+  const buffer = tracks[name];
+  if (!buffer) return null;
+  if (!isFiniteTime(startSeconds) || !isFiniteTime(endSeconds)) return null;
+  if (startSeconds < 0 || endSeconds > buffer.duration) return null;
+  if (endSeconds - startSeconds < 1 / buffer.sampleRate) return null;
+  const cleanLabel = sanitizeLabel(label) || `Loop ${nextMarkerEditId()}`;
+  const id = `${LOOP_PREFIX}${nextMarkerEditId()}`;
+  const loop = Object.freeze({ id, label: cleanLabel, startSeconds, endSeconds, active: Boolean(active), color: color || '' });
+  let map = timelineLoopMarkers.get(name);
+  if (!map) { map = new Map(); timelineLoopMarkers.set(name, map); }
+  map.set(id, loop);
+  return { ...loop };
+}
+
+function removeLoopMarker(name, id) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  map.delete(id);
+  return true;
+}
+
+function updateLoopMarker(name, id, patch = {}) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return null;
+  const loop = { ...map.get(id) };
+  if (patch.label !== undefined) {
+    const clean = sanitizeLabel(patch.label);
+    if (clean === null) return null;
+    loop.label = clean;
+  }
+  if (patch.startSeconds !== undefined || patch.endSeconds !== undefined) {
+    const buffer = tracks[name];
+    if (!buffer) return null;
+    const start = patch.startSeconds !== undefined ? patch.startSeconds : loop.startSeconds;
+    const end = patch.endSeconds !== undefined ? patch.endSeconds : loop.endSeconds;
+    if (!isFiniteTime(start) || !isFiniteTime(end)) return null;
+    if (start < 0 || end > buffer.duration) return null;
+    if (end - start < 1 / buffer.sampleRate) return null;
+    loop.startSeconds = start;
+    loop.endSeconds = end;
+  }
+  if (patch.active !== undefined) loop.active = Boolean(patch.active);
+  if (patch.color !== undefined) loop.color = String(patch.color || '');
+  map.set(id, Object.freeze(loop));
+  return { ...loop };
+}
+
+function getActiveLoop(name) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map) return null;
+  for (const loop of map.values()) {
+    if (loop.active) return { ...loop };
+  }
+  return null;
+}
+
+function setLoopActive(name, id, active) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  const loop = { ...map.get(id), active: Boolean(active) };
+  map.set(id, Object.freeze(loop));
+  return true;
+}
+
+function clearMarkersForTrack(name) {
+  timelineNamedMarkers.delete(name);
+  timelineLoopMarkers.delete(name);
+}
+
+// ---------------------------------------------------------------------------
+// Normalisation du payload sauvegardé (copie de timeline-markers.js pour test isolé)
+// ---------------------------------------------------------------------------
+function normalizeMarkersPayload(value) {
+  if (value == null || typeof value !== 'object') return [];
+  if (Array.isArray(value)) {
+    return value
+      .filter(item => item && typeof item === 'object' && !Array.isArray(item) && item.name !== undefined)
+      .map(item => ({
+        name: item.name,
+        markers: Array.isArray(item.markers) ? item.markers : [],
+      }));
+  }
+  return Object.entries(value).map(([name, markers]) => ({
+    name,
+    markers: Array.isArray(markers) ? markers : [],
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Tests de normalisation du payload
+// ---------------------------------------------------------------------------
+
+test('normalizeMarkersPayload returns [] for null/undefined/non-object', () => {
+  assert.deepEqual(normalizeMarkersPayload(null), []);
+  assert.deepEqual(normalizeMarkersPayload(undefined), []);
+  assert.deepEqual(normalizeMarkersPayload(42), []);
+  assert.deepEqual(normalizeMarkersPayload('string'), []);
+});
+
+test('normalizeMarkersPayload handles object form { name: [markers] }', () => {
+  const payload = {
+    'track-a': [{ id: 'm1', label: 'A', timeSeconds: 1 }],
+    'track-b': [{ id: 'm2', label: 'B', timeSeconds: 2 }],
+  };
+  const result = normalizeMarkersPayload(payload);
+  assert.deepEqual(result, [
+    { name: 'track-a', markers: [{ id: 'm1', label: 'A', timeSeconds: 1 }] },
+    { name: 'track-b', markers: [{ id: 'm2', label: 'B', timeSeconds: 2 }] },
+  ]);
+});
+
+test('normalizeMarkersPayload handles array form [{ name, markers }]', () => {
+  const payload = [
+    { name: 'track-a', markers: [{ id: 'm1', label: 'A', timeSeconds: 1 }] },
+    { name: 'track-b', markers: [] },
+  ];
+  const result = normalizeMarkersPayload(payload);
+  assert.deepEqual(result, [
+    { name: 'track-a', markers: [{ id: 'm1', label: 'A', timeSeconds: 1 }] },
+    { name: 'track-b', markers: [] },
+  ]);
+});
+
+test('normalizeMarkersPayload filters invalid array entries', () => {
+  const payload = [
+    { name: 'track-a', markers: [{ id: 'm1', label: 'A', timeSeconds: 1 }] },
+    'not an object',
+    { markers: [{ id: 'm2' }] }, // no name
+    null,
+  ];
+  const result = normalizeMarkersPayload(payload);
+  assert.deepEqual(result, [
+    { name: 'track-a', markers: [{ id: 'm1', label: 'A', timeSeconds: 1 }] },
+  ]);
+});
+
+test('normalizeMarkersPayload handles non-array markers object gracefully', () => {
+  const payload = {
+    'track-a': 'not an array',
+    'track-b': [{ id: 'm2', label: 'B', timeSeconds: 2 }],
+  };
+  const result = normalizeMarkersPayload(payload);
+  assert.deepEqual(result, [
+    { name: 'track-a', markers: [] },
+    { name: 'track-b', markers: [{ id: 'm2', label: 'B', timeSeconds: 2 }] },
+  ]);
+});
+
+
+function nextMarkerEditId() { return _nextMarkerEditId++; }
+
+// --- Données de test ---
+
+const NAME = 'test-track';
+
+function setupBuffer(duration = 10, sampleRate = 44100) {
+  tracks[NAME] = { duration, sampleRate };
+}
+
+function teardown() {
+  delete tracks[NAME];
+  clearMarkersForTrack(NAME);
+}
+
+// --- Tests ---
+
+test('addNamedMarker / getNamedMarkers / removeNamedMarker', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 5, 'Mon marqueur', '#ff0000');
+    assert.ok(m);
+    assert.equal(m.timeSeconds, 5);
+    assert.equal(m.label, 'Mon marqueur');
+    assert.equal(m.color, '#ff0000');
+    assert.ok(m.id.startsWith('marker-'));
+
+    const all = getNamedMarkers(NAME);
+    assert.equal(all.length, 1);
+    assert.equal(all[0].id, m.id);
+
+    assert.ok(removeNamedMarker(NAME, m.id));
+    assert.equal(getNamedMarkers(NAME).length, 0);
+    assert.equal(removeNamedMarker(NAME, 'unknown'), false);
+  } finally { teardown(); }
+});
+
+test('addNamedMarker rejects invalid time', () => {
+  setupBuffer();
+  try {
+    assert.equal(addNamedMarker(NAME, -1, 'x'), null);
+    assert.equal(addNamedMarker(NAME, 999, 'x'), null);
+    assert.equal(addNamedMarker(NAME, NaN, 'x'), null);
+  } finally { teardown(); }
+});
+
+test('addNamedMarker sanitizes empty label', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 2, '');
+    assert.ok(m.label.length > 0);
+    assert.notEqual(m.label, '');
+  } finally { teardown(); }
+});
+
+test('updateNamedMarker updates fields', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 3, 'Old');
+    const updated = updateNamedMarker(NAME, m.id, { label: 'New', timeSeconds: 7 });
+    assert.equal(updated.label, 'New');
+    assert.equal(updated.timeSeconds, 7);
+    assert.equal(updated.id, m.id);
+
+    const all = getNamedMarkers(NAME);
+    assert.equal(all[0].label, 'New');
+    assert.equal(all[0].timeSeconds, 7);
+  } finally { teardown(); }
+});
+
+test('addLoopMarker / getLoopMarkers / removeLoopMarker', () => {
+  setupBuffer();
+  try {
+    const l = addLoopMarker(NAME, 1, 4, 'Ma boucle', '#00ff00', true);
+    assert.ok(l);
+    assert.equal(l.startSeconds, 1);
+    assert.equal(l.endSeconds, 4);
+    assert.equal(l.active, true);
+    assert.ok(l.id.startsWith('loop-'));
+
+    const all = getLoopMarkers(NAME);
+    assert.equal(all.length, 1);
+    assert.equal(all[0].id, l.id);
+
+    assert.ok(removeLoopMarker(NAME, l.id));
+    assert.equal(getLoopMarkers(NAME).length, 0);
+  } finally { teardown(); }
+});
+
+test('addLoopMarker validates bounds', () => {
+  setupBuffer();
+  try {
+    assert.equal(addLoopMarker(NAME, 1, 1, 'x'), null);
+    assert.equal(addLoopMarker(NAME, 5, 3, 'x'), null);
+    assert.equal(addLoopMarker(NAME, -1, 2, 'x'), null);
+    assert.equal(addLoopMarker(NAME, 0, 999, 'x'), null);
+  } finally { teardown(); }
+});
+
+test('getActiveLoop / setLoopActive', () => {
+  setupBuffer();
+  try {
+    assert.equal(getActiveLoop(NAME), null);
+    const l = addLoopMarker(NAME, 1, 4, 'B', '#000', true);
+    assert.ok(getActiveLoop(NAME));
+    assert.equal(getActiveLoop(NAME).id, l.id);
+
+    assert.ok(setLoopActive(NAME, l.id, false));
+    assert.equal(getActiveLoop(NAME), null);
+
+    assert.ok(setLoopActive(NAME, l.id, true));
+    assert.ok(getActiveLoop(NAME));
+  } finally { teardown(); }
+});
+
+test('updateLoopMarker updates fields', () => {
+  setupBuffer();
+  try {
+    const l = addLoopMarker(NAME, 1, 4, 'Old', '#000', true);
+    const updated = updateLoopMarker(NAME, l.id, { label: 'New', startSeconds: 2, active: false });
+    assert.equal(updated.label, 'New');
+    assert.equal(updated.startSeconds, 2);
+    assert.equal(updated.endSeconds, 4);
+    assert.equal(updated.active, false);
+  } finally { teardown(); }
+});
+
+test('clearMarkersForTrack removes all', () => {
+  setupBuffer();
+  try {
+    addNamedMarker(NAME, 1, 'A');
+    addLoopMarker(NAME, 2, 3, 'L', '#000', true);
+    assert.equal(getNamedMarkers(NAME).length, 1);
+    assert.equal(getLoopMarkers(NAME).length, 1);
+    clearMarkersForTrack(NAME);
+    assert.equal(getNamedMarkers(NAME).length, 0);
+    assert.equal(getLoopMarkers(NAME).length, 0);
+  } finally { teardown(); }
+});
+
+test('nextMarkerEditId increments', () => {
+  const id1 = nextMarkerEditId();
+  const id2 = nextMarkerEditId();
+  assert.equal(id2, id1 + 1);
+});
+
+test('addNamedMarker rejects unknown track', () => {
+  assert.equal(addNamedMarker('no-such-track', 1, 'x'), null);
+  assert.equal(addLoopMarker('no-such-track', 0, 1, 'x'), null);
+});

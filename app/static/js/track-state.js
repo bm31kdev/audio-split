@@ -1,4 +1,4 @@
-import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack, prunePyramidCache } from './audio-engine.js';
+import { $, tracks, trackOffsets, automationByTrack, automationLanesForTrack, effectDefaults, effectsByTrack, stemInfo, icon, speakerIcon, updateOutputs, markProjectDirty, status, updateLiveMix, bindAutomation, bindPlayheadSeeking, bindFxButtons, bindTrackTimelineZoom, getTimelineFades, getTimelineSilenceRanges, resetTimelineTrackEdits, setTrackTargets, refreshAutomation, setTrackOffset, getTrackOffset, restoreTimelineOffsets, drawWaveform, invalidatePyramidForTrack, prunePyramidCache, playheadOffset, seekToMarker, seekToLoopStart } from './audio-engine.js';
 import { isMonoMode, setMonoMode, loadMonoMode, clearMonoBufferCache } from './audio/mono-mode.js';
 import { t } from './i18n.js';
 import { lucideIcon } from './lucide.js';
@@ -6,6 +6,9 @@ import { formatTimelineTick } from './timeline-units.mjs';
 import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed, spatialStyle } from './spatial/spatial-audio.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
 import { renderRegionVisuals } from './audio/timeline-visuals.js';
+import { timelineSelections } from './audio/timeline-state.js';
+import { addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive, getNamedMarkers, getLoopMarkers, renderTrackMarkers, bindMarkerInteractions } from './audio/timeline-markers.js';
+import { getCurrentPlayheadPosition } from './audio-engine.js';
 
 // Visibilité des pistes (état purement visuel : l'audio continue de jouer).
 export const trackVisibility = new Map();
@@ -209,6 +212,8 @@ export function savePayload() {
     timelineOffsets: Object.fromEntries([...trackOffsets]),
     trackOrder: names,
     trackVisibility: Object.fromEntries(names.map(name => [name, isTrackVisible(name)])),
+    namedMarkers: Object.fromEntries(names.map(name => [name, getNamedMarkers(name)])),
+    loopMarkers: Object.fromEntries(names.map(name => [name, getLoopMarkers(name)])),
   };
 }
 
@@ -317,6 +322,8 @@ export function renderTracks(names, savedControls = {}) {
           <div class="track-quick-controls">
             <button class="mute" data-button-variant="primary" data-button-size="mute" data-mute="${name}" aria-pressed="${muted}" aria-label="${muteLabel}" title="${muteLabel}">${speakerIcon(muted)}</button>
             <button type="button" class="audio-button track-mono" data-button-variant="primary" data-button-size="mute" data-mono-toggle="global" aria-pressed="${isMonoMode()}" aria-label="${t('control.monoTitle')}" title="${t('control.monoTitle')}">${lucideIcon('mic', { size: 16 })}</button>
+            <button type="button" class="audio-button track-marker-add" data-button-variant="primary" data-button-size="mute" data-marker-add="${name}" aria-label="${t('control.markerAddTitle')}" title="${t('control.markerAddTitle')}">${lucideIcon('pin', { size: 16 })}</button>
+            <button type="button" class="audio-button track-loop-toggle" data-button-variant="primary" data-button-size="mute" data-loop-toggle="${name}" aria-pressed="false" aria-label="${t('control.loopToggleTitle')}" title="${t('control.loopToggleTitle')}">${lucideIcon('rotate-ccw', { size: 16 })}</button>
             <button type="button" class="mute pan-curves-trigger" data-button-variant="primary" data-button-size="mute" data-pan-curves="${name}" aria-label="${t('panCurves.open')}" title="${t('panCurves.open')}" hidden><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 4-10 9-10s5 10 9 10"/><path d="M3 12h18" opacity=".35"/></svg></button>
           </div>
         </div>
@@ -357,6 +364,58 @@ export function renderTracks(names, savedControls = {}) {
       markProjectDirty();
     };
   });
+
+  document.querySelectorAll('[data-marker-add]').forEach((button) => {
+    button.onclick = () => {
+      const name = button.dataset.markerAdd;
+      const buffer = tracks[name];
+      if (!buffer) {
+        console.warn(`[track-state] addMarker: aucun buffer pour la piste "${name}"`);
+        return;
+      }
+      const t = getCurrentPlayheadPosition();
+      if (!Number.isFinite(t) || t < 0 || t > buffer.duration) {
+        console.warn(`[track-state] addMarker: playheadOffset (${t}) invalide pour la piste "${name}"`);
+        return;
+      }
+      addNamedMarker(name, t);
+      markProjectDirty();
+      renderTrackMarkers(name);
+      bindMarkerInteractions(name, id => seekToMarker(name, id), id => seekToLoopStart(name, id));
+      renderRegionVisuals(name);
+    };
+  });
+
+  document.querySelectorAll('[data-loop-toggle]').forEach((button) => {
+    button.onclick = () => {
+      const name = button.dataset.loopToggle;
+      const buffer = tracks[name];
+      if (!buffer) return;
+      const selection = timelineSelections.get(name);
+      let start, end;
+      if (selection && selection.endSeconds > selection.startSeconds + 1 / buffer.sampleRate) {
+        start = selection.startSeconds;
+        end = selection.endSeconds;
+      } else {
+        const center = Math.min(Math.max(0, getCurrentPlayheadPosition()), buffer.duration);
+        const half = Math.min(2, center, buffer.duration - center);
+        start = Math.max(0, center - half);
+        end = Math.min(buffer.duration, center + half);
+      }
+      const existing = getLoopMarkers(name);
+      const activeLoop = [...existing.values()].find(l => l.active);
+      if (activeLoop) {
+        setLoopActive(name, activeLoop.id, false);
+      } else {
+        addLoopMarker(name, start, end);
+      }
+      markProjectDirty();
+      renderTrackMarkers(name);
+      bindMarkerInteractions(name, id => seekToMarker(name, id), id => seekToLoopStart(name, id));
+      renderRegionVisuals(name);
+    };
+  });
+
 
   function openTrackOffsetModal(name) {
     const existing = document.querySelector('.track-offset-modal');

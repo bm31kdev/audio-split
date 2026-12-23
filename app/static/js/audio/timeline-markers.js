@@ -1,0 +1,318 @@
+// Marqueurs nommés et marqueurs de boucle pour la timeline.
+//
+// Marqueur nommé : { id, label, timeSeconds, color? }
+// Marqueur de boucle : { id, label, startSeconds, endSeconds, active, color? }
+import { tracks } from '../audio-engine.js';
+
+const MARKER_PREFIX = 'marker-';
+const LOOP_PREFIX = 'loop-';
+let _nextMarkerEditId = 1;
+
+// Stores parallèles aux Maps existantes de timeline-state.js.
+export const timelineNamedMarkers = new Map(); // name -> Map<id, marker>
+export const timelineLoopMarkers = new Map();  // name -> Map<id, loop>
+
+export function nextMarkerEditId() { return _nextMarkerEditId++; }
+
+// ---------------------------------------------------------------------------
+// Helpers internes
+// ---------------------------------------------------------------------------
+
+function sanitizeLabel(label = '') {
+  const cleaned = String(label).trim().slice(0, 60);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function isFiniteTime(value) {
+  return Number.isFinite(value) && value >= 0;
+}
+
+function getMarkersMap(name, kind) {
+  return kind === 'loop' ? timelineLoopMarkers : timelineNamedMarkers;
+}
+
+export function getNamedMarkers(name) {
+  return [...(timelineNamedMarkers.get(name)?.values() || [])];
+}
+
+export function getLoopMarkers(name) {
+  return [...(timelineLoopMarkers.get(name)?.values() || [])];
+}
+
+// ---------------------------------------------------------------------------
+// Marqueurs nommés
+// ---------------------------------------------------------------------------
+
+export function addNamedMarker(name, timeSeconds, label = '', color = '') {
+  const buffer = tracks[name];
+  if (!buffer) {
+    console.warn(`[timeline-markers] addNamedMarker: aucun buffer pour la piste "${name}"`);
+    return null;
+  }
+  if (!isFiniteTime(timeSeconds)) {
+    console.warn(`[timeline-markers] addNamedMarker: timeSeconds invalide (${timeSeconds}) pour la piste "${name}"`);
+    return null;
+  }
+  if (timeSeconds > buffer.duration) {
+    console.warn(`[timeline-markers] addNamedMarker: timeSeconds (${timeSeconds}) dépasse la durée du buffer (${buffer.duration}) pour la piste "${name}"`);
+    return null;
+  }
+  const cleanLabel = sanitizeLabel(label) || `Marker ${nextMarkerEditId()}`;
+  const id = `${MARKER_PREFIX}${nextMarkerEditId()}`;
+  const marker = Object.freeze({ id, label: cleanLabel, timeSeconds, color: color || '' });
+  let map = timelineNamedMarkers.get(name);
+  if (!map) { map = new Map(); timelineNamedMarkers.set(name, map); }
+  map.set(id, marker);
+  return { ...marker };
+}
+
+export function removeNamedMarker(name, id) {
+  const map = timelineNamedMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  map.delete(id);
+  return true;
+}
+
+export function updateNamedMarker(name, id, patch = {}) {
+  const map = timelineNamedMarkers.get(name);
+  if (!map || !map.has(id)) return null;
+  const marker = { ...map.get(id) };
+  if (patch.label !== undefined) {
+    const clean = sanitizeLabel(patch.label);
+    if (clean === null) return null;
+    marker.label = clean;
+  }
+  if (patch.timeSeconds !== undefined) {
+    const buffer = tracks[name];
+    if (!buffer || !isFiniteTime(patch.timeSeconds) || patch.timeSeconds > buffer.duration) return null;
+    marker.timeSeconds = patch.timeSeconds;
+  }
+  if (patch.color !== undefined) marker.color = String(patch.color || '');
+  map.set(id, Object.freeze(marker));
+  return { ...marker };
+}
+
+// ---------------------------------------------------------------------------
+// Marqueurs de boucle
+// ---------------------------------------------------------------------------
+
+export function addLoopMarker(name, startSeconds, endSeconds, label = '', color = '', active = true) {
+  const buffer = tracks[name];
+  if (!buffer) {
+    console.warn(`[timeline-markers] addLoopMarker: aucun buffer pour la piste "${name}"`);
+    return null;
+  }
+  if (!isFiniteTime(startSeconds) || !isFiniteTime(endSeconds)) {
+    console.warn(`[timeline-markers] addLoopMarker: startSeconds (${startSeconds}) ou endSeconds (${endSeconds}) invalide pour la piste "${name}"`);
+    return null;
+  }
+  if (startSeconds < 0 || endSeconds > buffer.duration) {
+    console.warn(`[timeline-markers] addLoopMarker: bornes hors de la durée du buffer (${buffer.duration}) pour la piste "${name}": [${startSeconds}, ${endSeconds}]`);
+    return null;
+  }
+  if (endSeconds - startSeconds < 1 / buffer.sampleRate) {
+    console.warn(`[timeline-markers] addLoopMarker: boucle trop courte (${endSeconds - startSeconds}s) pour la piste "${name}"`);
+    return null;
+  }
+  const cleanLabel = sanitizeLabel(label) || `Loop ${nextMarkerEditId()}`;
+  const id = `${LOOP_PREFIX}${nextMarkerEditId()}`;
+  const loop = Object.freeze({ id, label: cleanLabel, startSeconds, endSeconds, active: Boolean(active), color: color || '' });
+  let map = timelineLoopMarkers.get(name);
+  if (!map) { map = new Map(); timelineLoopMarkers.set(name, map); }
+  map.set(id, loop);
+  return { ...loop };
+}
+
+export function removeLoopMarker(name, id) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  map.delete(id);
+  return true;
+}
+
+export function updateLoopMarker(name, id, patch = {}) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return null;
+  const loop = { ...map.get(id) };
+  if (patch.label !== undefined) {
+    const clean = sanitizeLabel(patch.label);
+    if (clean === null) return null;
+    loop.label = clean;
+  }
+  if (patch.startSeconds !== undefined || patch.endSeconds !== undefined) {
+    const buffer = tracks[name];
+    if (!buffer) return null;
+    const start = patch.startSeconds !== undefined ? patch.startSeconds : loop.startSeconds;
+    const end = patch.endSeconds !== undefined ? patch.endSeconds : loop.endSeconds;
+    if (!isFiniteTime(start) || !isFiniteTime(end)) return null;
+    if (start < 0 || end > buffer.duration) return null;
+    if (end - start < 1 / buffer.sampleRate) return null;
+    loop.startSeconds = start;
+    loop.endSeconds = end;
+  }
+  if (patch.active !== undefined) loop.active = Boolean(patch.active);
+  if (patch.color !== undefined) loop.color = String(patch.color || '');
+  map.set(id, Object.freeze(loop));
+  return { ...loop };
+}
+
+// ---------------------------------------------------------------------------
+// Aides boucle active (utilisé par audio-engine.js pendant la lecture)
+// ---------------------------------------------------------------------------
+
+export function getActiveLoop(name) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map) return null;
+  for (const loop of map.values()) {
+    if (loop.active) return { ...loop };
+  }
+  return null;
+}
+
+export function setLoopActive(name, id, active) {
+  const map = timelineLoopMarkers.get(name);
+  if (!map || !map.has(id)) return false;
+  const loop = { ...map.get(id), active: Boolean(active) };
+  map.set(id, Object.freeze(loop));
+  return true;
+}
+
+export function clearMarkersForTrack(name) {
+  timelineNamedMarkers.delete(name);
+  timelineLoopMarkers.delete(name);
+}
+
+// ---------------------------------------------------------------------------
+// Normalisation du payload sauvegardé (rétrocompatible).
+// Accepte : undefined/null, un objet { name: [markers] }, ou un tableau
+// d'entrées { name, markers }. Retourne toujours [{ name, markers }].
+// ---------------------------------------------------------------------------
+export function normalizeMarkersPayload(value) {
+  if (value == null || typeof value !== 'object') return [];
+  if (Array.isArray(value)) {
+    return value
+      .filter(item => item && typeof item === 'object' && !Array.isArray(item) && item.name !== undefined)
+      .map(item => ({
+        name: item.name,
+        markers: Array.isArray(item.markers) ? item.markers : [],
+      }));
+  }
+  return Object.entries(value).map(([name, markers]) => ({
+    name,
+    markers: Array.isArray(markers) ? markers : [],
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Visual rendering of markers and loop regions on the waveform canvas stage.
+// ---------------------------------------------------------------------------
+
+export function renderTrackMarkers(name) {
+  const buffer = tracks[name];
+  if (!buffer) return;
+
+  const waveform = document.querySelector(`[data-waveform="${name}"]`);
+  const stage = waveform?.closest('.waveform-stage');
+  if (!stage) return;
+
+  let layer = stage.querySelector('[data-timeline-markers]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'timeline-markers';
+    layer.dataset.timelineMarkers = name;
+    layer.setAttribute('role', 'group');
+    stage.append(layer);
+  }
+  layer.replaceChildren();
+
+  const pxPerSecond = 100 / buffer.duration;
+
+  // Named markers
+  const named = getNamedMarkers(name);
+  for (const marker of named) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'timeline-named-marker';
+    control.dataset.markerId = marker.id;
+    control.style.left = `${marker.timeSeconds * pxPerSecond}%`;
+    control.style.color = marker.color || '#d7ff54';
+    control.setAttribute('role', 'button');
+    control.setAttribute('tabindex', '0');
+    control.setAttribute('aria-label', marker.label || 'Marker');
+    control.title = marker.label || 'Marker';
+    const label = document.createElement('span');
+    label.className = 'timeline-marker-label';
+    label.textContent = marker.label || 'M';
+    control.append(label);
+    layer.append(control);
+  }
+
+  // Loop regions
+  const loops = getLoopMarkers(name);
+  for (const loop of loops) {
+    if (!loop.active) continue;
+    const widthPct = ((loop.endSeconds - loop.startSeconds) / buffer.duration) * 100;
+    const leftPct = (loop.startSeconds / buffer.duration) * 100;
+
+    const region = document.createElement('div');
+    region.className = 'timeline-loop-region';
+    region.dataset.loopId = loop.id;
+    region.style.left = `${leftPct}%`;
+    region.style.width = `${widthPct}%`;
+    region.style.backgroundColor = loop.color || 'rgba(120, 200, 255, 0.18)';
+    region.style.border = '1px dashed rgba(100, 180, 220, 0.75)';
+    region.style.borderRadius = '6px';
+
+    const loopLabel = document.createElement('span');
+    loopLabel.className = 'timeline-loop-label';
+    loopLabel.textContent = loop.label || 'Boucle';
+    region.append(loopLabel);
+
+    const leftHandle = document.createElement('button');
+    leftHandle.type = 'button';
+    leftHandle.className = 'timeline-loop-handle timeline-loop-handle-left';
+    leftHandle.style.backgroundColor = loop.color || '#77dce8';
+    leftHandle.title = 'Loop start';
+    leftHandle.setAttribute('aria-label', 'Loop start');
+    region.append(leftHandle);
+
+    const rightHandle = document.createElement('button');
+    rightHandle.type = 'button';
+    rightHandle.className = 'timeline-loop-handle timeline-loop-handle-right';
+    rightHandle.style.backgroundColor = loop.color || '#77dce8';
+    rightHandle.title = 'Loop end';
+    rightHandle.setAttribute('aria-label', 'Loop end');
+    region.append(rightHandle);
+
+    layer.append(region);
+  }
+}
+
+/**
+ * Bind click/keyboard interactions for marker and loop elements.
+ * @param {string} name - Track name
+ * @param {Function} onMarkerClick - (markerId) => void
+ * @param {Function} onLoopClick - (loopId) => void
+ */
+export function bindMarkerInteractions(name, onMarkerClick, onLoopClick) {
+  const waveform = document.querySelector(`[data-waveform="${name}"]`);
+  const stage = waveform?.closest('.waveform-stage');
+  if (!stage) return;
+
+  const layer = stage.querySelector('[data-timeline-markers]');
+  if (!layer) return;
+
+  layer.querySelectorAll('[data-marker-id]').forEach(btn => {
+    const id = btn.dataset.markerId;
+    const jump = () => { if (typeof onMarkerClick === 'function') onMarkerClick(id); };
+    btn.onclick = jump;
+    btn.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } };
+  });
+
+  layer.querySelectorAll('[data-loop-id]').forEach(region => {
+    const id = region.dataset.loopId;
+    const jump = () => { if (typeof onLoopClick === 'function') onLoopClick(id); };
+    region.onclick = jump;
+    region.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } };
+  });
+}

@@ -40,6 +40,7 @@ export { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './aud
 export { getPyramidForTrack, invalidatePyramidForTrack, clearAllPyramids, prunePyramidCache } from './timeline-units.mjs';
 export { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints } from './audio/automation-model.js';
 export { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
+export { getNamedMarkers, getLoopMarkers, addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive, getActiveLoop } from './audio/timeline-markers.js';
 import { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';
 import { combinedPan, trackHasEffect, disposeTrackNodes, createTrackNodes, createDryTrackNodes, updateTrackEffects, updateSmoothingGraph, schedulePan } from './audio/track-audio.js';
 import { getTimelineSelection, getTimelineFades, getTimelineSilenceRanges, restoreTimelineFades, restoreTimelineSilenceRanges, resetTimelineTrackEdits, setTimelineBaseBuffer, setTimelineFadeDuration, setTimelineFadeIn, setTimelineFadeOut, setTimelineSelection, silenceTimelineSelection, clearTimelineSelection, selectEntireTimeline, synchronizeTimelineSelection, renderTimelineFadeHandles, getCrossfadeEnvelopeAt } from './audio/timeline-edits.js';
@@ -50,6 +51,7 @@ import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeT
 import { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
 import { timelineSelections, timelineFades, timelineCrossfades } from './audio/timeline-state.js';
 import { isMonoMode, getMonoBuffer } from './audio/mono-mode.js';
+import { getActiveLoop, getNamedMarkers, getLoopMarkers, addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive } from './audio/timeline-markers.js';
 // Small DOM helper kept in the entry module so the UI code stays readable.
 export const $ = (sel) => document.querySelector(sel);
 export const tracks = {};
@@ -116,6 +118,17 @@ export function restoreTimelineOffsets(payload = {}) {
 export let audioCtx, liveNodes = new Map(), liveMaster, playing = false, paused = false, playStartedAt = 0, playheadOffset = 0, playheadDragging = false, playheadWasPlaying = false, automationDragging = false, playheadFrame, playbackEndTimer, playbackSignalTimer, playbackSignalChecks = 0, playbackToken = 0, saturationTarget = 'accompaniment', widthTarget = 'accompaniment', voiceMeter;
 export function setAutomationDragging(value) { automationDragging = Boolean(value); }
 export function getAutomationDragging() { return automationDragging; }
+/**
+ * Retourne la position de lecture courante en secondes.
+ * Si la lecture est active, calcule depuis audioCtx.currentTime - playStartedAt.
+ * Sinon, retourne playheadOffset.
+ */
+export function getCurrentPlayheadPosition() {
+  if (playing && !paused && audioCtx) {
+    return Math.min(timelineDuration(), Math.max(0, audioCtx.currentTime - playStartedAt));
+  }
+  return playheadOffset;
+}
 let draggedPlayhead = null, playheadPointerId = null;
 const taskIsland = createTaskIsland({
   $,
@@ -467,6 +480,12 @@ export function animatePlayheads() {
       if (Object.keys(automationByTrack[name]?.lanes || {}).some(key => key !== 'volume' && !['ducking', 'deEsser', 'gate'].includes(key))) updateTrackEffects(nodes, config.effects, audioCtx, voiceLevel);
     }
     if (!playheadDragging) playheadOffset = Math.min(timelineDuration(), Math.max(0, audioCtx.currentTime - playStartedAt));
+    // Loop handling: when playback reaches the end of an active loop, jump
+    // back to its start by really seeking the audio sources (no click / glitch).
+    const activeLoop = getActiveLoop(Object.keys(tracks)[0]);
+    if (activeLoop && playheadOffset >= activeLoop.endSeconds - 1 / (tracks[Object.keys(tracks)[0]]?.sampleRate || 44100)) {
+      seekMix(activeLoop.startSeconds, true);
+    }
     updatePlayheads(playheadOffset);
     playheadFrame = requestAnimationFrame(animatePlayheads);
   } catch (error) {
@@ -569,4 +588,32 @@ export async function playMix() {
     reportBrowserError(error, 'playback');
     status(userFacingError(error, 'status.playbackStart'), true);
   }
+}
+
+/**
+ * Seek the playhead to a named marker on a track (or the first track with
+ * that marker) and restart playback if it was playing.
+ * @param {string} name - Track name
+ * @param {string} markerId - Marker id
+ * @returns {boolean} True when the seek was applied
+ */
+export function seekToMarker(name, markerId) {
+  const markers = getNamedMarkers(name);
+  const marker = markers.find(m => m.id === markerId);
+  if (!marker) return false;
+  return seekMix(marker.timeSeconds, true);
+}
+
+/**
+ * Seek the playhead to the start of an active loop on a track and restart
+ * playback if it was playing.
+ * @param {string} name - Track name
+ * @param {string} loopId - Loop id
+ * @returns {boolean} True when the seek was applied
+ */
+export function seekToLoopStart(name, loopId) {
+  const loops = getLoopMarkers(name);
+  const loop = loops.find(l => l.id === loopId && l.active);
+  if (!loop) return false;
+  return seekMix(loop.startSeconds, true);
 }
