@@ -53,10 +53,20 @@ export function createAnimatedModal(modal, closeSelector, returnFocus, beforeClo
     if (modal.getAttribute('aria-hidden') === 'true' || !beforeClose()) return;
     modal.classList.remove('is-open');
     closeTimer = setTimeout(() => {
-      if (modal.contains(document.activeElement)) {
-        if (focusReturnTarget && !modal.contains(focusReturnTarget)) focusReturnTarget.focus();
-        else document.activeElement.blur();
-      } else if (document.activeElement === document.body) focusReturnTarget?.focus();
+      try {
+        if (modal.contains(document.activeElement)) {
+          if (focusReturnTarget && focusReturnTarget.isConnected && !modal.contains(focusReturnTarget)) {
+            focusReturnTarget.focus();
+          } else {
+            document.activeElement.blur();
+          }
+        } else if (document.activeElement === document.body && focusReturnTarget?.isConnected) {
+          focusReturnTarget.focus();
+        }
+      } catch {
+        // Un élément cible de retour de focus a été retiré du DOM : on ignore
+        // l'erreur et on laisse le focus où il se trouve.
+      }
       modal.setAttribute('aria-hidden', 'true');
     }, 240);
   };
@@ -66,7 +76,10 @@ export function createAnimatedModal(modal, closeSelector, returnFocus, beforeClo
     clearTimeout(closeTimer);
     modal.setAttribute('aria-hidden', 'false');
     requestAnimationFrame(() => modal.classList.add('is-open'));
-    modal.querySelector(closeSelector).focus();
+    const closeButton = modal.querySelector(closeSelector);
+    if (closeButton?.isConnected) {
+      try { closeButton.focus(); } catch {}
+    }
   };
 
   modal.querySelectorAll('[data-modal-close]').forEach(button => { button.onclick = close; });
