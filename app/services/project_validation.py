@@ -242,6 +242,75 @@ def validate_project_state(payload: dict) -> None:
                     raise HTTPException(400, "Parameter automation points must be ordered by time.")
                 previous_time = time_value
 
+    # Optional fields written by the frontend (track-state.savePayload).
+    # They are absent from legacy manifests and must remain optional.
+    timeline_offsets = payload.get("timelineOffsets")
+    if timeline_offsets is not None:
+        if not isinstance(timeline_offsets, dict):
+            raise HTTPException(400, "Project timeline offsets must be an object.")
+        for track, offset in timeline_offsets.items():
+            if track not in allowed_tracks:
+                raise HTTPException(400, "Project timeline offsets contain an invalid track.")
+            if (isinstance(offset, bool) or not isinstance(offset, (int, float))
+                    or not math.isfinite(offset) or offset < 0):
+                raise HTTPException(400, "Project timeline offsets contain an invalid offset.")
+
+    mono_mode = payload.get("monoMode")
+    if mono_mode is not None and not isinstance(mono_mode, bool):
+        raise HTTPException(400, "Project mono mode must be a boolean.")
+
+    named_markers = payload.get("namedMarkers")
+    if named_markers is not None:
+        if not isinstance(named_markers, dict):
+            raise HTTPException(400, "Project named markers must be an object.")
+        for track, markers in named_markers.items():
+            if track not in allowed_tracks:
+                raise HTTPException(400, "Project named markers contain an invalid track.")
+            if not isinstance(markers, list) or len(markers) > 10_000:
+                raise HTTPException(400, "Project named markers contain too many entries.")
+            for marker in markers:
+                if not isinstance(marker, dict) or set(marker) - {"timeSeconds", "label", "color"}:
+                    raise HTTPException(400, "Project named markers contain invalid fields.")
+                time_seconds = marker.get("timeSeconds")
+                if (isinstance(time_seconds, bool) or not isinstance(time_seconds, (int, float))
+                        or not math.isfinite(time_seconds) or time_seconds < 0):
+                    raise HTTPException(400, "Project named markers contain an invalid time.")
+                label = marker.get("label")
+                if not isinstance(label, str):
+                    raise HTTPException(400, "Project named markers contain an invalid label.")
+                color = marker.get("color")
+                if color is not None and not isinstance(color, str):
+                    raise HTTPException(400, "Project named markers contain an invalid color.")
+
+    loop_markers = payload.get("loopMarkers")
+    if loop_markers is not None:
+        if not isinstance(loop_markers, dict):
+            raise HTTPException(400, "Project loop markers must be an object.")
+        for track, loops in loop_markers.items():
+            if track not in allowed_tracks:
+                raise HTTPException(400, "Project loop markers contain an invalid track.")
+            if not isinstance(loops, list) or len(loops) > 10_000:
+                raise HTTPException(400, "Project loop markers contain too many entries.")
+            for loop in loops:
+                if not isinstance(loop, dict) or set(loop) - {"startSeconds", "endSeconds", "label", "color", "active"}:
+                    raise HTTPException(400, "Project loop markers contain invalid fields.")
+                start_seconds = loop.get("startSeconds")
+                end_seconds = loop.get("endSeconds")
+                if (isinstance(start_seconds, bool) or isinstance(end_seconds, bool)
+                        or not isinstance(start_seconds, (int, float)) or not isinstance(end_seconds, (int, float))
+                        or not math.isfinite(start_seconds) or not math.isfinite(end_seconds)
+                        or start_seconds < 0 or end_seconds <= start_seconds):
+                    raise HTTPException(400, "Project loop markers contain invalid times.")
+                label = loop.get("label")
+                if not isinstance(label, str):
+                    raise HTTPException(400, "Project loop markers contain an invalid label.")
+                color = loop.get("color")
+                if color is not None and not isinstance(color, str):
+                    raise HTTPException(400, "Project loop markers contain an invalid color.")
+                active = loop.get("active")
+                if active is not None and not isinstance(active, bool):
+                    raise HTTPException(400, "Project loop markers contain an invalid active flag.")
+
 
 def strip_transient_automation_fields(payload: dict) -> dict:
     """Drop UI-only automation metadata before persisting project state."""
