@@ -28,7 +28,7 @@ from ...services.project_store import (
 from ...services.runtime import measure_tree_bytes, remove_temp_file, serialized_cache_operation
 from ...services.project_files import (
     LIBRARY_LIMIT_MESSAGE, STEM_FILES, project_audio, publish_project,
-    read_project_metadata, staged_project, unique_project_name,
+    promote_staged_project, read_project_metadata, staged_project, unique_project_name,
 )
 
 router = APIRouter()
@@ -261,7 +261,18 @@ async def import_folder_archive(file: UploadFile = File(...)):
                                 os.fsync(target_stream.fileno())
                         validate_project_manifest(metadata, project_destination, folder_id)
                         write_json_atomic(project_staging / "project.json", metadata, keep_backup=False)
-                        os.rename(project_staging, project_destination)
+                        try:
+                            # promote_staged_project vérifie que la destination
+                            # n'existe pas avant de renommer, ce qui évite d'écraser
+                            # un projet existant sous Windows (verrou, partage, etc.).
+                            promote_staged_project(project_staging, project_destination)
+                        except Exception:
+                            # Le promote a échoué : nettoyer le staging orphelin pour
+                            # ne pas laisser de répertoire partiel sur disque, puis
+                            # remonter l'erreur appelante.
+                            if is_direct_storage_path(project_staging) and project_staging.is_dir():
+                                shutil.rmtree(project_staging, ignore_errors=True)
+                            raise
                     restored.append(metadata)
                 if copied_bytes != expected_audio_bytes:
                     raise HTTPException(400, "Folder archive audio data did not match its declared size.")
