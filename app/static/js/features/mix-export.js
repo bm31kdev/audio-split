@@ -101,7 +101,9 @@ export function createMixExporter({ getInteractionModal }) {
       link.href = url;
       link.download = 'audiosplit-mix-stereo.wav';
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // 60 secondes laisse au navigateur le temps d'initialiser le téléchargement,
+      // même sur les fichiers volumineux ou les systèmes lents, avant de libérer l'URL blob.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
       status(result.normalized ? t('status.exportedNormalized') : t('status.exported'));
     } catch (error) {
       console.error('Audio export failed.', error);
