@@ -113,7 +113,7 @@ export function createProjectLoader({ state, deps }) {
         catch (error) {
           reportBrowserError(error, 'transform');
           const detail = userFacingError(error, 'transform.error');
-          state.currentMixTransform = { tempoRatio: 1, pitchSemitones: 0, sourceBpm: state.currentMixTransform.sourceBpm, targetBpm: state.currentMixTransform.sourceBpm, pitchTrack: state.currentMixTransform.pitchTrack };
+          state.currentMixTransform = { tempoRatio: 1, pitchSemitones: 0, sourceBpm: state.currentMixTransform.sourceBpm, targetBpm: state.currentMixTransform.targetBpm, pitchTrack: state.currentMixTransform.pitchTrack };
           state.renderedTransform = { ...state.currentMixTransform };
           setTransformInputs(state.currentMixTransform);
           syncTransformUi();
