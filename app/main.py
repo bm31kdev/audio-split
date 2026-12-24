@@ -33,14 +33,24 @@ async def application_lifespan(_app: FastAPI):
     # synchronous here. Sending this short operation through AnyIO's worker
     # pool makes Starlette's TestClient hang during lifespan startup on some
     # Windows/AnyIO combinations.
-    recovered, discarded = recover_interrupted_project_writes()
-    project_routes.project_recovery_status = {"restored": recovered, "discarded": discarded}
-    if recovered or discarded:
-        logging.getLogger(__name__).info(
-            "Project library recovery complete: restored %s staged project(s), removed %s incomplete temporary save(s).",
-            recovered,
-            discarded,
+    try:
+        recovered, discarded = recover_interrupted_project_writes()
+        project_routes.project_recovery_status = {"restored": recovered, "discarded": discarded}
+        if recovered or discarded:
+            logging.getLogger(__name__).info(
+                "Project library recovery complete: restored %s staged project(s), removed %s incomplete temporary save(s).",
+                recovered,
+                discarded,
+            )
+    except Exception as exc:
+        # Une récupération d'écriture interrompue ne doit jamais empêcher le
+        # démarrage de l'application. Les projets restent accessibles et la
+        # récupération retentera au prochain lancement.
+        logging.getLogger(__name__).exception(
+            "Project library recovery failed at startup; continuing without recovery: %s",
+            exc,
         )
+        project_routes.project_recovery_status = {"restored": 0, "discarded": 0}
     try:
         yield
     finally:
