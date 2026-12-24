@@ -332,6 +332,9 @@ export function renderTracks(names, savedControls = {}) {
       <div class="track-state-inputs" hidden><input aria-label="${t('control.volume', { track: trackTitle })}" data-control="${name}" data-param="volume" type="range" min="0" max="150" value="${volume}"><output id="${name}VolumeOut">${volume}</output><input aria-label="${t('control.pan', { track: trackTitle })}" data-control="${name}" data-param="pan" type="range" min="-100" max="100" value="${pan}"><output id="${name}PanOut">${pan}</output></div>
     </article>`;
   }).join('');
+
+  const previouslyFocused = document.activeElement;
+
   document.querySelectorAll('[data-control]').forEach(el => el.oninput = () => { updateOutputs(); markProjectDirty(); });
   document.querySelectorAll('[data-mute]').forEach(button => button.onclick = () => {
     const muted = button.getAttribute('aria-pressed') === 'true', nextMuted = !muted, name = button.dataset.mute;
@@ -348,6 +351,24 @@ export function renderTracks(names, savedControls = {}) {
   bindPlayheadSeeking();
   bindTrackTimelineZoom();
   bindFxButtons();
+
+  // Restaure le focus sur l'élément correspondant après la reconstruction du DOM
+  // des pistes, afin qu'un contrôle du mixeur en cours d'édition ne perde pas
+  // le focus à chaque re-rendu.
+  if (previouslyFocused && previouslyFocused instanceof Element && !previouslyFocused.isConnected) {
+    const { control, param, mute, solo } = previouslyFocused.dataset;
+    let replacement = null;
+    if (control && param) {
+      replacement = document.querySelector(`[data-control="${control}"][data-param="${param}"]`);
+    } else if (mute) {
+      replacement = document.querySelector(`[data-mute="${mute}"]`);
+    } else if (solo) {
+      replacement = document.querySelector(`[data-solo="${solo}"]`);
+    }
+    if (replacement) {
+      replacement.focus();
+    }
+  }
 
   function updateMonoButtons() {
     const pressed = String(isMonoMode());
