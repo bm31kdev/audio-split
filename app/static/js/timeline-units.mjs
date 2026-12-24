@@ -455,7 +455,7 @@ function getFadeCurveProgress(progress, curveType) {
 }
 
 export const CROSSFADE_CURVES = Object.freeze(['linear', 'exponential', 'equal-power']);
-export { getFadeCurveProgress, getFadeEnvelopeAt };
+export { getFadeCurveProgress, getFadeEnvelopeAt, getSilenceEnvelopeAt };
 
 /**
  * Get the fade envelope value at a specific time for a track.
@@ -487,6 +487,25 @@ function getFadeEnvelopeAt(fades, time) {
     gain = Math.min(gain, gainAtTime);
   }
   return gain;
+}
+
+/**
+ * Get the silence envelope value at a specific time for a track.
+ * Returns 0 when time falls inside a silence range, 1 otherwise.
+ * @param {Array} ranges - Array of silence ranges from timelineSilenceRanges
+ * @param {number} time - Time in seconds
+ * @returns {number} Gain value between 0 and 1
+ */
+function getSilenceEnvelopeAt(ranges, time) {
+  if (!ranges || !ranges.length) return 1;
+  for (const range of ranges) {
+    const start = Number(range?.startSeconds);
+    const end = Number(range?.endSeconds);
+    if (Number.isFinite(start) && Number.isFinite(end) && time >= start && time < end) {
+      return 0;
+    }
+  }
+  return 1;
 }
 
 /**

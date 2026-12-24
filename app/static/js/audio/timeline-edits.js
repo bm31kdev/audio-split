@@ -568,6 +568,11 @@ export function silenceTimelineSelection(name) {
   timelineSilenceRanges.set(name, ranges);
   renderTimelineEdits(name);
   renderRegionVisuals(name);
+  // If playback is active, restart sources so they pick up the silenced buffer immediately
+  // and stop emitting audio from the previously playing (non-silenced) buffer segments.
+  if (playing && audioCtx) {
+    seekMix(playheadOffset, true);
+  }
   markProjectDirty();
   return true;
 }

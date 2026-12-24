@@ -26,7 +26,7 @@ import { createBinauralPanner, scheduleBinauralOrbit } from './spatial/spatial-a
 import { createTaskIsland } from './ui/task-island.js';
 import { createSmoothing, updateSmoothing } from './effects/smoothing.js';
 import { getSmoothingOptions } from './features/smoothing-state.js';
-import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, snapToSampleGrid, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration, updateTimelineFadeCurve, FADE_CURVES } from './timeline-units.mjs';
+import { applyTimelineSilenceRanges, calculateZoomScrollLeft, createTimelineSelection, extendTimelineSelection, formatTimelineTick, getNextTimelineZoom, getSilenceEnvelopeAt, moveTimelineSelectionBoundary, normalizeTimelineFades, normalizeTimelineSilenceRanges, snapToSampleGrid, splitTimelineRegion, timelineSelectionBounds, timelineTickStep, updateTimelineFadeDuration, updateTimelineFadeCurve, FADE_CURVES } from './timeline-units.mjs';
 export { scheduleBinauralOrbit };
 
 export { automationValue, settings, updateLiveMix, updateOutputs, updateTrackMeters, clearTrackMeters, formatTime, tickStep, getAutomationPan } from './audio/controls.js';
@@ -49,7 +49,7 @@ import { updateRegionSelection } from './audio/region-selection.js';
 import { drawWaveform, setTimelineTrackZoom, bindTrackTimelineZoom } from './audio/waveform-view.js';
 import { automationLanesForTrack, ensureAutomation, activateTrackEffect, removeTrackEffect, generateAutomationCurvePoints } from './audio/automation-model.js';
 import { automationCoordinates, selectAutomationPoint, moveAutomationPoint, refreshAutomation, bindAutomation } from './audio/automation-editor.js';
-import { timelineSelections, timelineFades, timelineCrossfades } from './audio/timeline-state.js';
+import { timelineSelections, timelineFades, timelineSilenceRanges, timelineCrossfades } from './audio/timeline-state.js';
 import { isMonoMode, getMonoBuffer } from './audio/mono-mode.js';
 import { getActiveLoop, getNamedMarkers, getLoopMarkers, addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive } from './audio/timeline-markers.js';
 // Small DOM helper kept in the entry module so the UI code stays readable.
@@ -473,7 +473,9 @@ export function animatePlayheads() {
       const fadeGain = getFadeEnvelopeAt(timelineFades.get(name) || [], offset);
       // Apply crossfade envelope if present
       const crossfadeGain = getCrossfadeEnvelopeAt(name, offset);
-      nodes.gain.gain.setTargetAtTime(config.muted ? 0 : config.volume * fadeGain * crossfadeGain, audioCtx.currentTime, 0.018);
+      // Apply silence envelope if present (cuts playback inside silenced ranges)
+      const silenceGain = getSilenceEnvelopeAt(timelineSilenceRanges.get(name) || [], offset);
+      nodes.gain.gain.setTargetAtTime(config.muted ? 0 : config.volume * fadeGain * crossfadeGain * silenceGain, audioCtx.currentTime, 0.018);
       if (nodes.effects.ducking) updateVoiceDucking(nodes.effects.ducking, voiceLevel, config.effects.ducking, audioCtx, true);
       if (nodes.effects.deEsser) updateDeEsser(nodes.effects.deEsser, config.effects.deEsser, audioCtx, true);
       if (nodes.effects.gate) updateNoiseGate(nodes.effects.gate, config.effects.gate, audioCtx, true);
