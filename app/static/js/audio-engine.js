@@ -269,7 +269,18 @@ export function bindPlayheadSeeking() {
       draggedPlayhead = playhead;
       playheadPointerId = event.pointerId;
       try { waveContent.setPointerCapture(event.pointerId); } catch {}
-      seekFromPlayhead(event, playhead);
+      try {
+        seekFromPlayhead(event, playhead);
+      } finally {
+        try {
+          if (waveContent.hasPointerCapture(event.pointerId)) {
+            waveContent.releasePointerCapture(event.pointerId);
+          }
+        } catch {}
+        playheadDragging = false;
+        draggedPlayhead = null;
+        playheadPointerId = null;
+      }
     }, true);
     waveContent.addEventListener('pointermove', event => {
       if (!playheadDragging || event.pointerId !== playheadPointerId || !draggedPlayhead) return;
