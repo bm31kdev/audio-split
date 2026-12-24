@@ -5,7 +5,7 @@ import {
   autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets, clearAllPyramids,
   addNamedMarker, addLoopMarker, setLoopActive, seekToMarker, seekToLoopStart,
 } from '../audio-engine.js';
-import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton } from '../track-state.js';
+import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton, reorderTracks } from '../track-state.js';
 import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';
