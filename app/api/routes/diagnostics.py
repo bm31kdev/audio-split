@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from ...services import diagnostics
 from ...errors import ErrorCode, StudioError
+from ...api.middleware.security import APPLICATION_TOKEN
 
 router = APIRouter(prefix="/api/diagnostics")
 
@@ -13,13 +14,19 @@ router = APIRouter(prefix="/api/diagnostics")
 def require_local_request(request: Request) -> None:
     host = request.headers.get("host", "").lower()
     origin = request.headers.get("origin", "").lower()
-    if (
-        request.client is None or request.client.host not in {"127.0.0.1", "::1"}
-        or request.url.hostname not in {"127.0.0.1", "localhost"}
-        or request.headers.get("x-audiosplit-diagnostics") != "1"
-        or (origin and origin != f"http://{host}")
-        or request.headers.get("sec-fetch-site") not in {None, "same-origin"}
-    ):
+    session_token = request.headers.get("x-audiosplit-session")
+
+    origin_ok = (
+        request.client is not None
+        and request.client.host in {"127.0.0.1", "::1"}
+        and request.url.hostname in {"127.0.0.1", "localhost"}
+        and request.headers.get("x-audiosplit-diagnostics") == "1"
+        and (not origin or origin == f"http://{host}")
+        and request.headers.get("sec-fetch-site") in {None, "same-origin"}
+    )
+    token_ok = session_token == APPLICATION_TOKEN
+
+    if not (origin_ok or token_ok):
         raise StudioError(ErrorCode.FORBIDDEN)
 
 

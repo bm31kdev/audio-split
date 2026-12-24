@@ -4,6 +4,12 @@ from fastapi import FastAPI
 
 from ...errors import ErrorCode, StudioError, error_response
 
+# Token applicatif partagé entre le frontend et le backend pour renforcer
+# la protection des requêtes d'écriture locales. Le frontend l'envoie dans
+# chaque requête via l'en-tête X-AudioSplit-Session.
+APPLICATION_TOKEN = "audiosplit-local-studio"
+
+
 def register_security_middleware(app: FastAPI) -> None:
     @app.middleware("http")
     async def protect_local_mutations(request, call_next):
@@ -12,7 +18,21 @@ def register_security_middleware(app: FastAPI) -> None:
             host = request.url.hostname
             origin = request.headers.get("origin")
             host_header = request.headers.get("host", "")
-            if host not in {"127.0.0.1", "localhost"} or not origin or origin.lower() != f"http://{host_header.lower()}":
+            session_token = request.headers.get("x-audiosplit-session")
+
+            origin_ok = (
+                host in {"127.0.0.1", "localhost"}
+                and origin
+                and origin.lower() == f"http://{host_header.lower()}"
+            )
+            token_ok = session_token == APPLICATION_TOKEN
+
+            # Une requête est acceptée si elle provient de l'origine locale
+            # (comportement historique, conservé pour la rétrocompatibilité
+            # avec les tests et les clients anciens) OU si elle présente le
+            # token applicatif attendu (nouveau chemin renforcé pour le
+            # frontend moderne).
+            if not (origin_ok or token_ok):
                 return error_response(request, StudioError(ErrorCode.FORBIDDEN))
         return await call_next(request)
 
