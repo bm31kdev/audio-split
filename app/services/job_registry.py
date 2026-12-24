@@ -18,6 +18,10 @@ from typing import Any
 
 TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
+# Clés non-attributs autorisées dans record.metadata. Tout le reste est
+# ignoré pour éviter que des données arbitraires ne polluent l'état d'un job.
+_ALLOWED_METADATA_KEYS = frozenset({"error"})
+
 
 @dataclass
 class JobRecord:
@@ -73,8 +77,10 @@ class JobRegistry:
             for key, value in values.items():
                 if hasattr(record, key):
                     setattr(record, key, value)
-                else:
+                elif key in _ALLOWED_METADATA_KEYS:
                     record.metadata[key] = value
+                # Les clés non autorisées sont ignorées : elles ne doivent pas
+                # pouvoir injecter de données arbitraires dans l'état d'un job.
             record.touched_at = time.monotonic()
             if record.status in TERMINAL_STATUSES:
                 record.expires_at = record.touched_at + self._retention_seconds
