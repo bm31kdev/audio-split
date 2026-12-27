@@ -254,16 +254,10 @@ export function bindPlayheadSeeking() {
     // grab the playhead without having to hit a one-pixel stroke precisely.
     waveContent.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging) return;
-      if (event.target instanceof Element && event.target.closest('[data-cut-marker], [data-fade-handle]')) return;
-      const rect = playhead.getBoundingClientRect();
-      const grabPadding = 9;
-      if (event.clientX < rect.left - grabPadding || event.clientX > rect.right + grabPadding
-        || event.clientY < rect.top || event.clientY > rect.bottom) return;
+      if (event.target instanceof Element && event.target.closest('[data-cut-marker], [data-fade-handle], [data-region-selection-handle]')) return;
+      const rect = waveContent.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
       event.preventDefault();
-      event.stopPropagation();
-      const canvas = waveContent.querySelector('[data-waveform]');
-      // The playhead's grab area always seeks. Curve points are edited from
-      // the waveform canvas, so overlapping the playhead can never steal its drag.
       playheadDragging = true;
       playheadWasPlaying = playing;
       draggedPlayhead = playhead;
@@ -271,15 +265,10 @@ export function bindPlayheadSeeking() {
       try { waveContent.setPointerCapture(event.pointerId); } catch {}
       try {
         seekFromPlayhead(event, playhead);
-      } finally {
-        try {
-          if (waveContent.hasPointerCapture(event.pointerId)) {
-            waveContent.releasePointerCapture(event.pointerId);
-          }
-        } catch {}
-        playheadDragging = false;
-        draggedPlayhead = null;
-        playheadPointerId = null;
+      } catch (error) {
+        console.error('Could not seek the playhead.', error);
+        reportBrowserError(error, 'playback');
+        stop();
       }
     }, true);
     waveContent.addEventListener('pointermove', event => {
