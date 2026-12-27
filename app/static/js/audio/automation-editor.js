@@ -4,7 +4,7 @@ import { getTimelineSelection, setTimelineSelection, trimTimelineSelection, ripp
 import { drawWaveform } from './waveform-view.js';
 import { timelineSelections } from './timeline-state.js';
 import { addTimelineCutMarker, getTimelineCutMarkers, removeTimelineCutMarker, splitTimelineRegionAtPlayhead } from './timeline-cuts.js';
-import { formatTimelineTick, moveTimelineSelectionBoundary } from '../timeline-units.mjs';
+import { createTimelineSelection, formatTimelineTick, moveTimelineSelectionBoundary } from '../timeline-units.mjs';
 import { getLanguage, t } from '../i18n.js';
 import { updateRegionSelection } from './region-selection.js';
 import { ensureVocalPitchWorklet } from '../effects/vocal-pitch-echo.js';
@@ -205,6 +205,36 @@ function bindRegionSelectionHandles() {
         return;
       }
       const seconds = Math.round(Number(input.value) * buffer.sampleRate) / buffer.sampleRate;
+      const next = moveTimelineSelectionBoundary(
+        selection,
+        boundary,
+        seconds,
+        buffer.duration,
+        1 / buffer.sampleRate,
+      );
+      setTimelineSelection(name, next.startSeconds, next.endSeconds);
+    });
+    input.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buffer = tracks[name], selection = timelineSelections.get(name);
+      if (!buffer || !selection) return;
+      const step = event.shiftKey ? 0.01 : 0.1;
+      let seconds;
+      if (event.key === 'ArrowLeft') {
+        seconds = boundary === 'start'
+          ? selection.startSeconds - step
+          : selection.endSeconds - step;
+      } else if (event.key === 'ArrowRight') {
+        seconds = boundary === 'start'
+          ? selection.startSeconds + step
+          : selection.endSeconds + step;
+      } else if (event.key === 'Home') {
+        seconds = boundary === 'start' ? 0 : selection.startSeconds + 1 / buffer.sampleRate;
+      } else if (event.key === 'End') {
+        seconds = boundary === 'start' ? selection.endSeconds - 1 / buffer.sampleRate : buffer.duration;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
       const next = moveTimelineSelectionBoundary(
         selection,
         boundary,
@@ -462,6 +492,45 @@ export function bindAutomation() {
     markProjectDirty();
   });
   bindRegionSelectionHandles();
+  bindSelectionKeyboardExtension();
+}
+
+/**
+ * Étend la sélection active avec Maj + flèches gauche/droite sur la sélection
+ * active hors playhead. Le focus sur un input/bouton désactive ce raccourci
+ * pour laisser le comportement natif des champs.
+ */
+function bindSelectionKeyboardExtension() {
+  document.addEventListener('keydown', event => {
+    if (!event.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"], button, select')) return;
+    let handled = false;
+    for (const [name, selection] of timelineSelections) {
+      const buffer = tracks[name];
+      if (!buffer) continue;
+      const step = 0.1;
+      let nextStart, nextEnd;
+      if (event.key === 'ArrowLeft') {
+        nextStart = Math.max(0, selection.startSeconds - step);
+        nextEnd = selection.endSeconds;
+      } else {
+        nextStart = selection.startSeconds;
+        nextEnd = Math.min(buffer.duration, selection.endSeconds + step);
+      }
+      if (nextEnd - nextStart < 1 / buffer.sampleRate) continue;
+      const next = createTimelineSelection(nextStart, nextEnd);
+      timelineSelections.set(name, next);
+      updateRegionSelection(name);
+      renderTimelineFadeHandles(name);
+      renderRegionVisuals(name);
+      markProjectDirty();
+      handled = true;
+    }
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
 }
 
 /**
@@ -681,6 +750,45 @@ function openRippleDeleteModal(name) {
   const content = document.createElement('div');
   content.className = 'interaction-content';
   content.append(description);
+
+  // Prévisualisation des pistes dont la sélection sera décalée par le ripple.
+  const entries = [...timelineSelections.entries()];
+  const selectionsOnly = entries.map(([, sel]) => sel);
+  const rippled = rippleTimelineSelections(selectionsOnly, deletedStart, deletedEnd);
+  const shifted = [];
+  let r = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const [trackName, sel] = entries[i];
+    if (sel.endSeconds <= deletedStart || sel.startSeconds >= deletedEnd) continue;
+    const rippledSel = rippled[r];
+    r += 1;
+    if (!rippledSel) continue; // sélection supprimée par le ripple, non décalée
+    if (rippledSel.startSeconds !== sel.startSeconds || rippledSel.endSeconds !== sel.endSeconds) {
+      shifted.push({ name: trackName, from: sel, to: rippledSel });
+    }
+  }
+  if (shifted.length) {
+    const hint = document.createElement('p');
+    hint.className = 'interaction-hint';
+    hint.textContent = t('timeline.ripplePreviewTracks', {
+      count: shifted.length,
+      delta: formatTimelineTick(deletedDuration, 0.000001),
+    });
+    content.append(hint);
+    const list = document.createElement('ul');
+    list.className = 'interaction-list';
+    for (const { name, from, to } of shifted) {
+      const item = document.createElement('li');
+      const trackTitle = t(stemInfo[name]?.titleKey || name);
+      item.textContent = t('timeline.ripplePreviewTrack', {
+        track: trackTitle,
+        from: formatTimelineTick(from.startSeconds, 0.000001),
+        to: formatTimelineTick(to.startSeconds, 0.000001),
+      });
+      list.append(item);
+    }
+    content.append(list);
+  }
 
   const actions = document.createElement('footer');
   actions.className = 'interaction-actions';
