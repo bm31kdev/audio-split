@@ -1,5 +1,21 @@
 /* Marqueurs nommés et marqueurs de boucle - styles dédiés */
 
+/* Tokens dédiés aux boucles. Les valeurs en ligne (loop.color) définies dans
+   timeline-markers.js les surchargent ; les couleurs personnalisées sont donc
+   préservées et le comportement non destructif n'est pas altéré. */
+:root {
+  --loop-region-bg: rgba(120, 200, 255, 0.18);
+  --loop-region-border: rgba(100, 180, 220, 0.75);
+  --loop-handle-bg: #77dce8;
+  --loop-handle-border: #2d5f7a;
+  --loop-handle-hover-bg: #5fb8e0;
+  --loop-handle-hover-border: #4a8fb0;
+  --loop-handle-focus-ring: rgba(120, 200, 255, 0.55);
+  --loop-label-bg: rgba(25, 31, 19, 0.90);
+  --loop-label-border: rgba(215, 255, 84, 0.55);
+  --loop-label-text: #eaffbd;
+}
+
 .timeline-markers {
   position: absolute;
   z-index: 11;
@@ -56,11 +72,14 @@
   bottom: 4px;
   border-radius: 6px;
   pointer-events: none;
-  transition: left 0.1s ease, width 0.1s ease, opacity 0.2s ease;
+  background-color: var(--loop-region-bg);
+  border: 1px solid var(--loop-region-border);
+  transition: left 0.1s ease, width 0.1s ease, opacity 0.2s ease, background-color 0.15s ease, border-color 0.15s ease;
   overflow: hidden;
 }
 .timeline-loop-region:hover {
-  opacity: 0.9;
+  opacity: 1;
+  border-color: rgba(140, 200, 230, 0.9);
 }
 
 /* Poignées de boucle pour redimensionner */
@@ -71,13 +90,23 @@
   width: 14px;
   cursor: ew-resize;
   pointer-events: auto;
-  border-radius: 1px;
-  outline: none;
+  border-radius: 2px;
+  border: 1px solid var(--loop-handle-border);
+  background-color: var(--loop-handle-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
   z-index: 12;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+.timeline-loop-handle:hover {
+  background-color: var(--loop-handle-hover-bg);
+  border-color: var(--loop-handle-hover-border);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.55);
+  transform: scale(1.1);
 }
 .timeline-loop-handle:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--loop-handle-focus-ring);
   outline-offset: 2px;
+  z-index: 13;
 }
 
 .timeline-loop-handle-left { left: -7px; }
