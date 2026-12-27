@@ -4,7 +4,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import tempfile
 import uuid
 import zipfile
@@ -13,19 +12,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from ...config import (
     LIBRARY, MAX_LIBRARY_BYTES, MAX_MANIFEST_BYTES, MAX_PROJECT_ARCHIVE_BYTES, MIN_FREE_DISK_BYTES,
 )
 from ...errors import ErrorCode, StudioError, classify_exception
+from ...services.archive_service import (
+    copy_zip_member_to_staging,
+    create_zip_archive,
+    validate_zip_structure,
+    zip_file_response,
+)
 from ...services.project_store import (
     folder_path, is_direct_storage_path, project_path, read_folder_manifest, require_direct_storage_path,
     safe_id, validate_project_manifest, write_json_atomic,
 )
-from ...services.runtime import measure_tree_bytes, remove_temp_file, serialized_cache_operation
+from ...services.runtime import measure_tree_bytes, serialized_cache_operation
 from ...services.project_files import (
     LIBRARY_LIMIT_MESSAGE, STEM_FILES, project_audio, publish_project,
     promote_staged_project, read_project_metadata, staged_project, unique_project_name,
@@ -40,29 +43,25 @@ def export_project_archive(project_id: str):
     metadata = read_project_metadata(project_dir / "project.json")
     manifest = json.dumps(metadata, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     source, stems = project_audio(project_dir, metadata["stems"])
-    files = [(source, source.name)] + [(path, f"stems/{path.name}") for path in stems]
-    archive_size = len(manifest) + sum(path.stat().st_size for path, _ in files)
-    if archive_size > MAX_PROJECT_ARCHIVE_BYTES:
-        raise HTTPException(413, "This project is too large to export as one archive.")
-    if shutil.disk_usage(tempfile.gettempdir()).free < archive_size + MIN_FREE_DISK_BYTES:
-        raise HTTPException(507, "There is not enough temporary disk space to export this project.")
-
-    with tempfile.NamedTemporaryFile(prefix="audiosplit-project-", suffix=".zip", delete=False) as temporary_archive:
-        archive_path = Path(temporary_archive.name)
-    try:
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-            archive.writestr("project.json", manifest)
-            for path, member in files:
-                archive.write(path, arcname=member)
-        if archive_path.stat().st_size > MAX_PROJECT_ARCHIVE_BYTES:
-            raise HTTPException(413, "This project is too large to export as one archive.")
-        with zipfile.ZipFile(archive_path, "r") as archive:
-            if archive.namelist() != ["project.json", *(member for _, member in files)] or archive.testzip() is not None:
-                raise HTTPException(500, "The project archive could not be verified after export.")
-    except BaseException:
-        remove_temp_file(archive_path)
-        raise
-    return FileResponse(archive_path, media_type="application/zip", filename=f"audiosplit-project-{project_id}.zip", background=BackgroundTask(remove_temp_file, archive_path))
+    entries = [(source, source.name)] + [(path, f"stems/{path.name}") for path in stems]
+    archive_path = create_zip_archive(
+        entries=entries,
+        manifest_name="project.json",
+        manifest_bytes=manifest,
+        max_bytes=MAX_PROJECT_ARCHIVE_BYTES,
+        temp_dir=Path(tempfile.gettempdir()),
+        prefix="audiosplit-project-",
+        suffix=".zip",
+        expected_members=["project.json", *(member for _, member in entries)],
+        too_large_detail="This project is too large to export as one archive.",
+        disk_full_detail="There is not enough temporary disk space to export this project.",
+        integrity_failed_detail="The project archive could not be verified after export.",
+    )
+    return zip_file_response(
+        archive_path,
+        filename=f"audiosplit-project-{project_id}.zip",
+        media_type="application/zip",
+    )
 
 
 @router.get("/api/library/folders/{folder_id}/archive")
@@ -91,37 +90,34 @@ def export_folder_archive(folder_id: str):
         archive_size += len(project_manifest) + sum(path.stat().st_size for path, _ in files)
         projects.append((project_dir.name, project_manifest, files))
 
-    if archive_size > MAX_LIBRARY_BYTES:
-        raise HTTPException(413, "This folder is too large to export as one archive.")
-    if shutil.disk_usage(tempfile.gettempdir()).free < archive_size + MIN_FREE_DISK_BYTES:
-        raise HTTPException(507, "There is not enough temporary disk space to export this folder.")
-
-    with tempfile.NamedTemporaryFile(prefix="audiosplit-folder-", suffix=".zip", delete=False) as temporary_archive:
-        archive_path = Path(temporary_archive.name)
-    try:
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-            archive.writestr("folder.json", folder_manifest)
-            expected_members = ["folder.json"]
-            for project_id, manifest, files in projects:
-                manifest_member = f"projects/{project_id}/project.json"
-                archive.writestr(manifest_member, manifest)
-                expected_members.append(manifest_member)
-                for path, member in files:
-                    archive.write(path, arcname=member)
-                    expected_members.append(member)
-        if archive_path.stat().st_size > MAX_LIBRARY_BYTES:
-            raise HTTPException(413, "This folder is too large to export as one archive.")
-        with zipfile.ZipFile(archive_path, "r") as archive:
-            if archive.namelist() != expected_members or archive.testzip() is not None:
-                raise HTTPException(500, "The folder archive could not be verified after export.")
-    except BaseException:
-        remove_temp_file(archive_path)
-        raise
-    return FileResponse(
+    inline_entries = [
+        (f"projects/{project_id}/project.json", manifest) for project_id, manifest, _ in projects
+    ]
+    entries = []
+    expected_members = ["folder.json"]
+    for project_id, _, files in projects:
+        expected_members.append(f"projects/{project_id}/project.json")
+        for path, member in files:
+            entries.append((path, member))
+            expected_members.append(member)
+    archive_path = create_zip_archive(
+        entries=entries,
+        inline_entries=inline_entries,
+        manifest_name="folder.json",
+        manifest_bytes=folder_manifest,
+        max_bytes=MAX_LIBRARY_BYTES,
+        temp_dir=Path(tempfile.gettempdir()),
+        prefix="audiosplit-folder-",
+        suffix=".zip",
+        expected_members=expected_members,
+        too_large_detail="This folder is too large to export as one archive.",
+        disk_full_detail="There is not enough temporary disk space to export this folder.",
+        integrity_failed_detail="The folder archive could not be verified after export.",
+    )
+    return zip_file_response(
         archive_path,
-        media_type="application/zip",
         filename=f"audiosplit-folder-{folder_id}.zip",
-        background=BackgroundTask(remove_temp_file, archive_path),
+        media_type="application/zip",
     )
 
 
@@ -138,25 +134,15 @@ async def import_folder_archive(file: UploadFile = File(...)):
         try:
             file.file.seek(0)
             with zipfile.ZipFile(file.file, "r") as archive:
-                entries = archive.infolist()
-                if not entries or len(entries) > 40_001:
-                    raise HTTPException(400, "Folder archive contains an invalid file list.")
+                entries = validate_zip_structure(
+                    archive,
+                    entity_type="folder",
+                    max_entries=40_001,
+                    max_unpacked_bytes=MAX_LIBRARY_BYTES,
+                    unpacked_limit_detail="Unpacked folder archive exceeds the 20 GiB limit.",
+                )
                 names = [entry.filename for entry in entries]
-                if len(names) != len(set(names)) or any(
-                    "\\" in name or name.startswith("/")
-                    or any(part in {"", ".", ".."} for part in name.split("/"))
-                    for name in names
-                ):
-                    raise HTTPException(400, "Folder archive contains unsafe file paths.")
-                if any(entry.is_dir() or stat.S_ISLNK((entry.external_attr >> 16) & 0xFFFF) for entry in entries):
-                    raise HTTPException(400, "Folder archive cannot contain directories or symbolic links.")
-                if any(entry.flag_bits & 0x1 for entry in entries):
-                    raise HTTPException(400, "Encrypted folder archives are not supported.")
-                if any(entry.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED} for entry in entries):
-                    raise HTTPException(400, "Folder archive uses an unsupported compression method.")
                 unpacked_bytes = sum(entry.file_size for entry in entries)
-                if any(entry.file_size < 0 for entry in entries) or unpacked_bytes > MAX_LIBRARY_BYTES:
-                    raise HTTPException(413, "Unpacked folder archive exceeds the 20 GiB limit.")
                 folder_entry = next((entry for entry in entries if entry.filename == "folder.json"), None)
                 if not folder_entry or folder_entry.file_size > MAX_MANIFEST_BYTES:
                     raise HTTPException(400, "Folder archive has no valid folder manifest.")
@@ -250,15 +236,10 @@ async def import_folder_archive(file: UploadFile = File(...)):
                             parts = member.split("/")
                             relative = Path("source" + Path(parts[-1]).suffix.lower()) if "/source." in member else Path("stems") / Path(member).name
                             target = project_staging / relative
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            with archive.open(member, "r") as source_stream, target.open("xb") as target_stream:
-                                while chunk := source_stream.read(1024 * 1024):
-                                    copied_bytes += len(chunk)
-                                    if copied_bytes > unpacked_bytes:
-                                        raise HTTPException(400, "Folder archive data did not match its declared size.")
-                                    target_stream.write(chunk)
-                                target_stream.flush()
-                                os.fsync(target_stream.fileno())
+                            copied = copy_zip_member_to_staging(archive, member, target)
+                            copied_bytes += copied
+                            if copied_bytes > unpacked_bytes:
+                                raise HTTPException(400, "Folder archive data did not match its declared size.")
                         validate_project_manifest(metadata, project_destination, folder_id)
                         write_json_atomic(project_staging / "project.json", metadata, keep_backup=False)
                         try:
@@ -310,20 +291,17 @@ async def import_project_archive(folder_id: str, file: UploadFile = File(...)):
         try:
             file.file.seek(0)
             with zipfile.ZipFile(file.file, "r") as archive:
-                entries = archive.infolist()
-                if not entries or len(entries) > 8:
-                    raise HTTPException(400, "Project archive contains an invalid file list.")
+                entries = validate_zip_structure(
+                    archive,
+                    entity_type="project",
+                    max_entries=8,
+                    max_unpacked_bytes=MAX_PROJECT_ARCHIVE_BYTES,
+                    max_single_file_bytes=MAX_PROJECT_ARCHIVE_BYTES,
+                    unpacked_limit_detail="Unpacked project archive exceeds the 2 GiB limit.",
+                    single_file_limit_detail="Unpacked project archive exceeds the 2 GiB limit.",
+                )
                 names = [entry.filename for entry in entries]
-                if len(names) != len(set(names)) or any("\\" in name or name.startswith("/") or any(part in {"", ".", ".."} for part in name.split("/")) for name in names):
-                    raise HTTPException(400, "Project archive contains unsafe file paths.")
-                if any(entry.is_dir() or stat.S_ISLNK((entry.external_attr >> 16) & 0xFFFF) for entry in entries):
-                    raise HTTPException(400, "Project archive cannot contain directories or symbolic links.")
-                if any(entry.flag_bits & 0x1 for entry in entries):
-                    raise HTTPException(400, "Encrypted project archives are not supported.")
-                if any(entry.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED} for entry in entries):
-                    raise HTTPException(400, "Project archive uses an unsupported compression method.")
-                if any(entry.file_size < 0 or entry.file_size > MAX_PROJECT_ARCHIVE_BYTES for entry in entries) or sum(entry.file_size for entry in entries) > MAX_PROJECT_ARCHIVE_BYTES:
-                    raise HTTPException(413, "Unpacked project archive exceeds the 2 GiB limit.")
+                unpacked_bytes = sum(entry.file_size for entry in entries)
                 manifest_info = next((entry for entry in entries if entry.filename == "project.json"), None)
                 if not manifest_info or manifest_info.file_size > MAX_MANIFEST_BYTES:
                     raise HTTPException(400, "Project archive has no valid project manifest.")
@@ -369,17 +347,11 @@ async def import_project_archive(folder_id: str, file: UploadFile = File(...)):
                 with staged_project(destination, "import") as staging:
                     copied_bytes = 0
                     for member in expected - {"project.json"}:
-                        entry = archive.getinfo(member)
                         target = staging / Path(member)
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        with archive.open(entry, "r") as source_stream, target.open("xb") as target_stream:
-                            while chunk := source_stream.read(1024 * 1024):
-                                copied_bytes += len(chunk)
-                                if copied_bytes > MAX_PROJECT_ARCHIVE_BYTES:
-                                    raise HTTPException(413, "Unpacked project archive exceeds the 2 GiB limit.")
-                                target_stream.write(chunk)
-                            target_stream.flush()
-                            os.fsync(target_stream.fileno())
+                        copied = copy_zip_member_to_staging(archive, member, target)
+                        copied_bytes += copied
+                        if copied_bytes > MAX_PROJECT_ARCHIVE_BYTES:
+                            raise HTTPException(413, "Unpacked project archive exceeds the 2 GiB limit.")
                     publish_project(staging, destination, metadata)
                 return {**metadata, "renamed": renamed}
         except (zipfile.BadZipFile, EOFError, zlib.error, NotImplementedError, RuntimeError) as exc:
