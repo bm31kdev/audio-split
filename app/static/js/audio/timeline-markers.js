@@ -6,13 +6,18 @@ import { tracks } from '../audio-engine.js';
 
 const MARKER_PREFIX = 'marker-';
 const LOOP_PREFIX = 'loop-';
-let _nextMarkerEditId = 1;
+let _nextNamedMarkerEditId = 1;
+let _nextLoopEditId = 1;
 
 // Stores parallèles aux Maps existantes de timeline-state.js.
 export const timelineNamedMarkers = new Map(); // name -> Map<id, marker>
 export const timelineLoopMarkers = new Map();  // name -> Map<id, loop>
 
-export function nextMarkerEditId() { return _nextMarkerEditId++; }
+export function nextNamedMarkerEditId() { return _nextNamedMarkerEditId++; }
+export function nextLoopEditId() { return _nextLoopEditId++; }
+
+// Rétrocompatibilité : nextMarkerEditId reste disponible (alias du compteur nommé).
+export function nextMarkerEditId() { return nextNamedMarkerEditId(); }
 
 // ---------------------------------------------------------------------------
 // Helpers internes
@@ -57,7 +62,7 @@ export function addNamedMarker(name, timeSeconds, label = '', color = '') {
     console.warn(`[timeline-markers] addNamedMarker: timeSeconds (${timeSeconds}) dépasse la durée du buffer (${buffer.duration}) pour la piste "${name}"`);
     return null;
   }
-  const idNum = nextMarkerEditId();
+  const idNum = nextNamedMarkerEditId();
   const cleanLabel = sanitizeLabel(label) || `Marker ${idNum}`;
   const id = `${MARKER_PREFIX}${idNum}`;
   const marker = Object.freeze({ id, label: cleanLabel, timeSeconds, color: color || '' });
@@ -115,7 +120,7 @@ export function addLoopMarker(name, startSeconds, endSeconds, label = '', color 
     console.warn(`[timeline-markers] addLoopMarker: boucle trop courte (${endSeconds - startSeconds}s) pour la piste "${name}"`);
     return null;
   }
-  const idNum = nextMarkerEditId();
+  const idNum = nextLoopEditId();
   const cleanLabel = sanitizeLabel(label) || `Loop ${idNum}`;
   const id = `${LOOP_PREFIX}${idNum}`;
   const loop = Object.freeze({ id, label: cleanLabel, startSeconds, endSeconds, active: Boolean(active), color: color || '' });
