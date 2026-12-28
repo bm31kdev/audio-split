@@ -57,8 +57,9 @@ export function addNamedMarker(name, timeSeconds, label = '', color = '') {
     console.warn(`[timeline-markers] addNamedMarker: timeSeconds (${timeSeconds}) dépasse la durée du buffer (${buffer.duration}) pour la piste "${name}"`);
     return null;
   }
-  const cleanLabel = sanitizeLabel(label) || `Marker ${nextMarkerEditId()}`;
-  const id = `${MARKER_PREFIX}${nextMarkerEditId()}`;
+  const idNum = nextMarkerEditId();
+  const cleanLabel = sanitizeLabel(label) || `Marker ${idNum}`;
+  const id = `${MARKER_PREFIX}${idNum}`;
   const marker = Object.freeze({ id, label: cleanLabel, timeSeconds, color: color || '' });
   let map = timelineNamedMarkers.get(name);
   if (!map) { map = new Map(); timelineNamedMarkers.set(name, map); }
@@ -114,8 +115,9 @@ export function addLoopMarker(name, startSeconds, endSeconds, label = '', color 
     console.warn(`[timeline-markers] addLoopMarker: boucle trop courte (${endSeconds - startSeconds}s) pour la piste "${name}"`);
     return null;
   }
-  const cleanLabel = sanitizeLabel(label) || `Loop ${nextMarkerEditId()}`;
-  const id = `${LOOP_PREFIX}${nextMarkerEditId()}`;
+  const idNum = nextMarkerEditId();
+  const cleanLabel = sanitizeLabel(label) || `Loop ${idNum}`;
+  const id = `${LOOP_PREFIX}${idNum}`;
   const loop = Object.freeze({ id, label: cleanLabel, startSeconds, endSeconds, active: Boolean(active), color: color || '' });
   let map = timelineLoopMarkers.get(name);
   if (!map) { map = new Map(); timelineLoopMarkers.set(name, map); }
@@ -284,8 +286,89 @@ export function renderTrackMarkers(name) {
     rightHandle.setAttribute('aria-label', 'Loop end');
     region.append(rightHandle);
 
+    bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle);
+
     layer.append(region);
   }
+}
+
+/**
+ * Bind pointer drag on loop handles to resize a loop region.
+ * Updates startSeconds/endSeconds through updateLoopMarker (non-destructive:
+ * only metadata changes, the audio buffer is never touched).
+ * @param {string} name - Track name
+ * @param {Object} loop - Loop record { id, startSeconds, endSeconds, ... }
+ * @param {HTMLElement} region - The loop region element
+ * @param {HTMLElement} leftHandle - Left resize handle
+ * @param {HTMLElement} rightHandle - Right resize handle
+ */
+function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
+  const buffer = tracks[name];
+  if (!buffer) return;
+
+  const sample = 1 / buffer.sampleRate;
+
+  const updateRegionGeometry = () => {
+    const current = timelineLoopMarkers.get(name)?.get(loop.id);
+    if (!current) return;
+    region.style.left = `${(current.startSeconds / buffer.duration) * 100}%`;
+    region.style.width = `${((current.endSeconds - current.startSeconds) / buffer.duration) * 100}%`;
+  };
+
+  const moveTo = (clientX) => {
+    const rect = region.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const seconds = ratio * buffer.duration;
+
+    const current = timelineLoopMarkers.get(name)?.get(loop.id);
+    if (!current) return;
+
+    if (dragState.side === 'left') {
+      const newStart = Math.max(0, Math.min(seconds, current.endSeconds - sample));
+      updateLoopMarker(name, loop.id, { startSeconds: newStart });
+    } else {
+      const newEnd = Math.min(buffer.duration, Math.max(seconds, current.startSeconds + sample));
+      updateLoopMarker(name, loop.id, { endSeconds: newEnd });
+    }
+    updateRegionGeometry();
+  };
+
+  let dragState = null; // { side: 'left'|'right', handle: HTMLElement, pointerId: number }
+
+  const startDrag = (event, side) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragState = { side, handle: event.currentTarget, pointerId: event.pointerId };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
+  };
+
+  const moveDrag = (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    moveTo(event.clientX);
+  };
+
+  const endDrag = (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    try {
+      dragState.handle.releasePointerCapture(event.pointerId);
+    } catch {}
+    dragState = null;
+  };
+
+  leftHandle.addEventListener('pointerdown', event => startDrag(event, 'left'));
+  rightHandle.addEventListener('pointerdown', event => startDrag(event, 'right'));
+  leftHandle.addEventListener('pointermove', moveDrag);
+  rightHandle.addEventListener('pointermove', moveDrag);
+  leftHandle.addEventListener('pointerup', endDrag);
+  rightHandle.addEventListener('pointerup', endDrag);
+  leftHandle.addEventListener('pointercancel', endDrag);
+  rightHandle.addEventListener('pointercancel', endDrag);
+  leftHandle.addEventListener('lostpointercapture', endDrag);
+  rightHandle.addEventListener('lostpointercapture', endDrag);
 }
 
 /**
