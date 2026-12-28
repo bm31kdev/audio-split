@@ -366,3 +366,80 @@ test('addNamedMarker rejects unknown track', () => {
   assert.equal(addNamedMarker('no-such-track', 1, 'x'), null);
   assert.equal(addLoopMarker('no-such-track', 0, 1, 'x'), null);
 });
+
+test('updateNamedMarker moves marker within bounds', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 3, 'Move me');
+    const updated = updateNamedMarker(NAME, m.id, { timeSeconds: 7 });
+    assert.equal(updated.timeSeconds, 7);
+    assert.equal(getNamedMarkers(NAME)[0].timeSeconds, 7);
+
+    // Clamped to buffer duration
+    const clamped = updateNamedMarker(NAME, m.id, { timeSeconds: 999 });
+    assert.equal(clamped, null);
+    assert.equal(getNamedMarkers(NAME)[0].timeSeconds, 7);
+
+    // Clamped to 0
+    const negative = updateNamedMarker(NAME, m.id, { timeSeconds: -5 });
+    assert.equal(negative, null);
+    assert.equal(getNamedMarkers(NAME)[0].timeSeconds, 7);
+  } finally { teardown(); }
+});
+
+test('updateNamedMarker renames marker', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 3, 'Old name');
+    const updated = updateNamedMarker(NAME, m.id, { label: 'New name' });
+    assert.equal(updated.label, 'New name');
+    assert.equal(updated.timeSeconds, 3);
+    assert.equal(updated.id, m.id);
+    assert.equal(getNamedMarkers(NAME)[0].label, 'New name');
+  } finally { teardown(); }
+});
+
+test('removeNamedMarker removes marker and leaves no timeSeconds change on removed', () => {
+  setupBuffer();
+  try {
+    const m = addNamedMarker(NAME, 3, 'To delete');
+    assert.equal(getNamedMarkers(NAME).length, 1);
+    assert.ok(removeNamedMarker(NAME, m.id));
+    assert.equal(getNamedMarkers(NAME).length, 0);
+    assert.equal(removeNamedMarker(NAME, m.id), false);
+  } finally { teardown(); }
+});
+
+test('marker IDs are sequential within family without holes', () => {
+  setupBuffer();
+  try {
+    const m1 = addNamedMarker(NAME, 1, 'First');
+    const m2 = addNamedMarker(NAME, 5, 'Second');
+    // Two consecutive named markers should have sequential numeric IDs (no hole in the named family)
+    const n1 = Number(m1.id.split('-')[1]);
+    const n2 = Number(m2.id.split('-')[1]);
+    assert.equal(n2, n1 + 1);
+
+    // Loop family is separate: its IDs should not interfere with named marker IDs
+    const l1 = addLoopMarker(NAME, 2, 4, 'Loop');
+    assert.ok(l1.id.startsWith('loop-'));
+    const l2 = addLoopMarker(NAME, 6, 8, 'Loop2');
+    const l1n = Number(l1.id.split('-')[1]);
+    const l2n = Number(l2.id.split('-')[1]);
+    assert.equal(l2n, l1n + 1);
+  } finally { teardown(); }
+});
+
+test('removeNamedMarker removes marker from list', () => {
+  setupBuffer();
+  try {
+    addNamedMarker(NAME, 1, 'First');
+    addNamedMarker(NAME, 5, 'Second');
+    assert.equal(getNamedMarkers(NAME).length, 2);
+    const toRemove = getNamedMarkers(NAME)[0].id;
+    assert.ok(removeNamedMarker(NAME, toRemove));
+    assert.equal(getNamedMarkers(NAME).length, 1);
+    assert.notEqual(getNamedMarkers(NAME)[0].id, toRemove);
+    assert.equal(removeNamedMarker(NAME, 'unknown'), false);
+  } finally { teardown(); }
+});

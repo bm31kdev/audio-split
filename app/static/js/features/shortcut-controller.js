@@ -30,7 +30,7 @@ export function createShortcutController({ state, deps }) {
     const target = event.target instanceof HTMLElement ? event.target : null;
     const action = getShortcutAction(event);
     if (!action) return;
-    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="slider"]')) return;
+    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="slider"], [data-marker-id], [data-loop-id]')) return;
     if (action === 'playPause' && target?.closest('button, a') && !target.closest('#playButton, #stopButton')) return;
     if (document.querySelector('.fx-modal[aria-hidden="false"], .language-modal[aria-hidden="false"], .changelog-modal[aria-hidden="false"], .interaction-modal[aria-hidden="false"], .key-modal[aria-hidden="false"]')) return;
     if ($('#studioPage')?.classList.contains('hidden') || $('#mixer')?.classList.contains('hidden') || !Object.keys(tracks).length) return;

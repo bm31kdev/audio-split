@@ -15,6 +15,8 @@ export const SHORTCUT_DEFAULTS = Object.freeze({
   zoomReset: 'Digit0',
   vocalCut: 'KeyR',
   vocalRestore: 'KeyV',
+  markerRename: 'F2',
+  markerDelete: 'Delete',
 });
 
 const VOLUME_TARGET_RANGES = Object.freeze({

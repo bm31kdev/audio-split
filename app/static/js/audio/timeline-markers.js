@@ -3,6 +3,8 @@
 // Marqueur nommé : { id, label, timeSeconds, color? }
 // Marqueur de boucle : { id, label, startSeconds, endSeconds, active, color? }
 import { tracks } from '../audio-engine.js';
+import { createInteractionModal } from '../modal-manager.js';
+import { t } from '../i18n.js';
 
 const MARKER_PREFIX = 'marker-';
 const LOOP_PREFIX = 'loop-';
@@ -251,6 +253,7 @@ export function renderTrackMarkers(name) {
     label.className = 'timeline-marker-label';
     label.textContent = marker.label || 'M';
     control.append(label);
+    bindMarkerDrag(name, marker, control);
     layer.append(control);
   }
 
@@ -380,6 +383,62 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
 }
 
 /**
+ * Bind pointer drag on a named marker to move it along the timeline.
+ * Updates timeSeconds through updateNamedMarker (non-destructive: only
+ * metadata changes, the audio buffer is never touched). Position is bounded
+ * to [0, buffer.duration].
+ * @param {string} name - Track name
+ * @param {Object} marker - Marker record { id, label, timeSeconds, ... }
+ * @param {HTMLElement} control - The marker button element
+ */
+function bindMarkerDrag(name, marker, control) {
+  const buffer = tracks[name];
+  if (!buffer) return;
+
+  const stage = control.closest('.waveform-stage');
+  if (!stage) return;
+
+  const pxPerSecond = 100 / buffer.duration;
+
+  let dragState = null; // { markerId: string, pointerId: number }
+
+  const startDrag = (event) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    control.focus({ preventScroll: true });
+    dragState = { markerId: marker.id, pointerId: event.pointerId };
+    try {
+      control.setPointerCapture(event.pointerId);
+    } catch {}
+  };
+
+  const moveDrag = (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const rect = stage.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const seconds = Math.max(0, Math.min(buffer.duration, ratio * buffer.duration));
+    const updated = updateNamedMarker(name, marker.id, { timeSeconds: seconds });
+    if (updated) {
+      control.style.left = `${updated.timeSeconds * pxPerSecond}%`;
+    }
+  };
+
+  const endDrag = (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    try {
+      control.releasePointerCapture(event.pointerId);
+    } catch {}
+    dragState = null;
+  };
+
+  control.addEventListener('pointerdown', startDrag);
+  control.addEventListener('pointermove', moveDrag);
+  control.addEventListener('pointerup', endDrag);
+  control.addEventListener('pointercancel', endDrag);
+  control.addEventListener('lostpointercapture', endDrag);
+}
+
+/**
  * Bind click/keyboard interactions for marker and loop elements.
  * @param {string} name - Track name
  * @param {Function} onMarkerClick - (markerId) => void
@@ -397,8 +456,47 @@ export function bindMarkerInteractions(name, onMarkerClick, onLoopClick) {
     if (btn.dataset.listenersBound === 'true') return;
     const id = btn.dataset.markerId;
     const jump = () => { if (typeof onMarkerClick === 'function') onMarkerClick(id); };
-    btn.addEventListener('click', jump);
-    btn.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } });
+    btn.addEventListener('click', () => {
+      btn.focus({ preventScroll: true });
+      jump();
+    });
+    btn.addEventListener('keydown', async (event) => {
+      if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); }
+      else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        event.stopPropagation();
+        removeNamedMarker(name, id);
+        renderTrackMarkers(name);
+        // Restaurer le focus sur le bouton « Tout » de la piste après suppression
+        const allBtn = document.querySelector(`[data-selection-all="${name}"]`);
+        if (allBtn) allBtn.focus();
+      }
+      else if (event.key === 'F2') {
+        event.preventDefault();
+        event.stopPropagation();
+        const current = getNamedMarkers(name).find(m => m.id === id);
+        const dialogs = createInteractionModal();
+        const newLabel = await dialogs.prompt({
+          title: t('timeline.renameMarker'),
+          inputLabel: t('timeline.markerLabel'),
+          value: current ? current.label : '',
+          maxLength: 60,
+        });
+        if (newLabel !== null) {
+          const updated = updateNamedMarker(name, id, { label: newLabel });
+          if (updated) {
+            // Mise à jour visuelle immédiate sans re-rendu complet (perdrait le focus)
+            const ctrl = document.querySelector(`[data-marker-id="${id}"]`);
+            if (ctrl) {
+              const labelEl = ctrl.querySelector('.timeline-marker-label');
+              if (labelEl) labelEl.textContent = updated.label;
+              ctrl.setAttribute('aria-label', updated.label);
+              ctrl.title = updated.label;
+            }
+          }
+        }
+      }
+    });
     btn.dataset.listenersBound = 'true';
   });
 
