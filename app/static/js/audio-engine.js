@@ -254,7 +254,7 @@ export function bindPlayheadSeeking() {
     // grab the playhead without having to hit a one-pixel stroke precisely.
     waveContent.addEventListener('pointerdown', event => {
       if (event.button !== 0 || playheadDragging) return;
-      if (event.target instanceof Element && event.target.closest('.timeline-loop-handle, [data-cut-marker], [data-fade-handle], [data-region-selection-handle], [data-marker-id], [data-loop-id]')) return;
+      if (event.target instanceof Element && event.target.closest('.timeline-loop-handle, [data-cut-marker], [data-fade-handle], [data-region-selection-handle], [data-marker-id], [data-loop-id], [data-selection-all], [data-selection-clear], [data-selection-sync], [data-selection-silence], [data-cut-marker-add], [data-region-split], [data-region-trim], [data-region-ripple-delete]')) return;
       const rect = waveContent.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
       event.preventDefault();
