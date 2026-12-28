@@ -264,6 +264,9 @@ export function renderTrackMarkers(name) {
     const region = document.createElement('div');
     region.className = 'timeline-loop-region';
     region.dataset.loopId = loop.id;
+    region.setAttribute('role', 'button');
+    region.setAttribute('tabindex', '0');
+    region.setAttribute('aria-label', loop.label || 'Boucle');
     region.style.left = `${leftPct}%`;
     region.style.width = `${widthPct}%`;
     region.style.backgroundColor = loop.color || 'rgba(120, 200, 255, 0.18)';
