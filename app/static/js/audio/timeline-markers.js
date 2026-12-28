@@ -394,16 +394,20 @@ export function bindMarkerInteractions(name, onMarkerClick, onLoopClick) {
   if (!layer) return;
 
   layer.querySelectorAll('[data-marker-id]').forEach(btn => {
+    if (btn.dataset.listenersBound === 'true') return;
     const id = btn.dataset.markerId;
     const jump = () => { if (typeof onMarkerClick === 'function') onMarkerClick(id); };
-    btn.onclick = jump;
-    btn.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } };
+    btn.addEventListener('click', jump);
+    btn.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } });
+    btn.dataset.listenersBound = 'true';
   });
 
   layer.querySelectorAll('[data-loop-id]').forEach(region => {
+    if (region.dataset.listenersBound === 'true') return;
     const id = region.dataset.loopId;
     const jump = () => { if (typeof onLoopClick === 'function') onLoopClick(id); };
-    region.onclick = jump;
-    region.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } };
+    region.addEventListener('click', jump);
+    region.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); jump(); } });
+    region.dataset.listenersBound = 'true';
   });
 }
