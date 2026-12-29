@@ -65,13 +65,18 @@
   pointer-events: none;
 }
 
-/* Région de boucle : bande claire avec bordures nettes entre start et end */
+/* Région de boucle : bande claire avec bordures nettes entre start et end.
+   pointer-events: auto pour que le clic souris sur le corps de la région
+   atteigne son listener click existant (onLoopClick, timeline-markers.js)
+   et ne traverse pas vers le canvas (pas de seek intempestif). Les poignées
+   conservent pointer-events: auto et restent exclues du seek par
+   bindPlayheadSeeking (.timeline-loop-handle). */
 .timeline-loop-region {
   position: absolute;
   top: 4px;
   bottom: 4px;
   border-radius: 6px;
-  pointer-events: none;
+  pointer-events: auto;
   background-color: var(--loop-region-bg);
   border: 1px solid var(--loop-region-border);
   transition: left 0.1s ease, width 0.1s ease, opacity 0.2s ease, background-color 0.15s ease, border-color 0.15s ease;
