@@ -21,7 +21,7 @@ export function automationCoordinates(event, canvas) {
   const value = Math.max(min, Math.min(max, Math.round((max - y / graphHeight * (max - min)) / step) * step));
   return { time: Math.max(0, Math.min(buffer.duration, ((event.clientX - rect.left) / rect.width) * buffer.duration)), value, lane };
 }
-function closestAutomationPoint(event, canvas, maxDistance = 18) {
+export function closestAutomationPoint(event, canvas, maxDistance = 18) {
   const name = canvas.dataset.waveform, buffer = tracks[name], automation = automationByTrack[name];
   if (!buffer || !automation || !Number.isFinite(buffer.duration) || buffer.duration <= 0) return -1;
   const lane = automation.activeLane || 'pan';
