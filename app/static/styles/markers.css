@@ -130,6 +130,17 @@
   user-select: none;
 }
 
+/* État actif du bouton de bascule de boucle sur une piste.
+   Sélecteur sur-spécifique pour l'emporter sur
+   button.audio-button[data-button-variant="primary"] de buttons.css
+   (chargé après markers.css dans index.html). */
+button.audio-button.track-loop-toggle[data-button-variant="primary"][aria-pressed="true"],
+button.audio-button.track-loop-toggle[data-button-variant="primary"].is-loop-active[data-loop-toggle] {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: #202816;
+}
+
 /* Libellé de boucle au centre de la région */
 .timeline-loop-label {
   position: absolute;

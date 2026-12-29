@@ -443,3 +443,80 @@ test('removeNamedMarker removes marker from list', () => {
     assert.equal(removeNamedMarker(NAME, 'unknown'), false);
   } finally { teardown(); }
 });
+
+test('seekToLoopStart logic returns the start time of the active loop', () => {
+  setupBuffer();
+  try {
+    assert.equal(getActiveLoop(NAME), null);
+    const loop = addLoopMarker(NAME, 2, 6, 'Loop', '#00ff00', true);
+    const active = getActiveLoop(NAME);
+    assert.ok(active);
+    assert.equal(active.id, loop.id);
+    assert.equal(active.startSeconds, 2);
+    assert.equal(active.endSeconds, 6);
+    // seekToLoopStart would seek to active.startSeconds
+    assert.equal(active.startSeconds, 2);
+  } finally { teardown(); }
+});
+
+test('setLoopActive activates and deactivates a loop on the same track', () => {
+  setupBuffer();
+  try {
+    const l = addLoopMarker(NAME, 1, 3, 'L', '#000', false);
+    assert.equal(getActiveLoop(NAME), null);
+
+    assert.ok(setLoopActive(NAME, l.id, true));
+    assert.ok(getActiveLoop(NAME));
+    assert.equal(getActiveLoop(NAME).id, l.id);
+
+    assert.ok(setLoopActive(NAME, l.id, false));
+    assert.equal(getActiveLoop(NAME), null);
+  } finally { teardown(); }
+});
+
+test('loop selection for playback jump considers all tracks (not just the first)', () => {
+  const trackA = 'track-a';
+  const trackB = 'track-b';
+  tracks[trackA] = { duration: 10, sampleRate: 44100 };
+  tracks[trackB] = { duration: 10, sampleRate: 44100 };
+  try {
+    addLoopMarker(trackA, 1, 3, 'LoopA', '#000', true);
+    addLoopMarker(trackB, 5, 8, 'LoopB', '#000', true);
+
+    // Simulate animatePlayheads loop-jump logic over all tracks.
+    let selected = null;
+    for (const trackName of Object.keys(tracks)) {
+      const loop = getActiveLoop(trackName);
+      if (!loop) continue;
+      const sampleRate = tracks[trackName].sampleRate || 44100;
+      const playheadOffset = 3.1; // past end of LoopA (3.0)
+      if (playheadOffset >= loop.endSeconds - 1 / sampleRate) {
+        selected = { trackName, loop };
+        break;
+      }
+    }
+    assert.ok(selected, 'a loop past its end should be selected');
+    assert.equal(selected.trackName, trackA);
+    assert.equal(selected.loop.startSeconds, 1);
+    assert.equal(selected.loop.endSeconds, 3);
+
+    // playhead before the end of any loop -> no selection
+    selected = null;
+    for (const trackName of Object.keys(tracks)) {
+      const loop = getActiveLoop(trackName);
+      if (!loop) continue;
+      const sampleRate = tracks[trackName].sampleRate || 44100;
+      const playheadOffset = 2.0; // before end of LoopA (3.0)
+      if (playheadOffset >= loop.endSeconds - 1 / sampleRate) {
+        selected = { trackName, loop };
+        break;
+      }
+    }
+    assert.equal(selected, null, 'no loop should be selected before its end');
+  } finally {
+    delete tracks[trackA];
+    delete tracks[trackB];
+    clearMarkersForTrack(trackA);
+    clearMarkersForTrack(trackB);
+  }
+});

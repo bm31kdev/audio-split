@@ -7,7 +7,7 @@ import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed,
 import { getSmoothingOptions } from './features/smoothing-state.js';
 import { renderRegionVisuals } from './audio/timeline-visuals.js';
 import { timelineSelections } from './audio/timeline-state.js';
-import { addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive, getNamedMarkers, getLoopMarkers, renderTrackMarkers, bindMarkerInteractions } from './audio/timeline-markers.js';
+import { addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive, getActiveLoop, getNamedMarkers, getLoopMarkers, renderTrackMarkers, bindMarkerInteractions } from './audio/timeline-markers.js';
 import { getCurrentPlayheadPosition } from './audio-engine.js';
 
 // Visibilité des pistes (état purement visuel : l'audio continue de jouer).
@@ -434,9 +434,19 @@ export function renderTracks(names, savedControls = {}) {
       renderTrackMarkers(name);
       bindMarkerInteractions(name, id => seekToMarker(name, id), id => seekToLoopStart(name, id));
       renderRegionVisuals(name);
+      updateLoopToggleButton(name);
     };
   });
 
+  names.forEach(updateLoopToggleButton);
+
+  function updateLoopToggleButton(name) {
+    const button = document.querySelector(`[data-loop-toggle="${name}"]`);
+    if (!button) return;
+    const active = getActiveLoop(name) !== null;
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('is-loop-active', active);
+  }
 
   function openTrackOffsetModal(name) {
     const existing = document.querySelector('.track-offset-modal');

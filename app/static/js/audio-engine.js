@@ -485,10 +485,22 @@ export function animatePlayheads() {
       if (Object.keys(automationByTrack[name]?.lanes || {}).some(key => key !== 'volume' && !['ducking', 'deEsser', 'gate'].includes(key))) updateTrackEffects(nodes, config.effects, audioCtx, voiceLevel);
     }
     if (!playheadDragging) playheadOffset = Math.min(timelineDuration(), Math.max(0, audioCtx.currentTime - playStartedAt));
-    // Loop handling: when playback reaches the end of an active loop, jump
-    // back to its start by really seeking the audio sources (no click / glitch).
-    const activeLoop = getActiveLoop(Object.keys(tracks)[0]);
-    if (activeLoop && playheadOffset >= activeLoop.endSeconds - 1 / (tracks[Object.keys(tracks)[0]]?.sampleRate || 44100)) {
+    // Loop handling: when playback reaches the end of an active loop on any
+    // track, jump back to its start by really seeking the audio sources (no
+    // click / glitch). All tracks are scanned so a loop active on a track
+    // other than the first one is also honoured.
+    let activeLoop = null;
+    for (const trackName of Object.keys(tracks)) {
+      const loop = getActiveLoop(trackName);
+      if (!loop) continue;
+      const buffer = tracks[trackName];
+      const sampleRate = buffer?.sampleRate || 44100;
+      if (playheadOffset >= loop.endSeconds - 1 / sampleRate) {
+        activeLoop = loop;
+        break;
+      }
+    }
+    if (activeLoop) {
       seekMix(activeLoop.startSeconds, true);
     }
     updatePlayheads(playheadOffset);
