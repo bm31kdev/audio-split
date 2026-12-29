@@ -83,7 +83,12 @@ export function moveAutomationPoint(event) {
 }
 export function refreshAutomation(name) {
   // Refresh the selected lane, its points, and the effect chips below the shared track curve.
-  const automation = automationByTrack[name]; if (!automation) return;
+  let automation = automationByTrack[name];
+  if (!automation) {
+    if (!tracks[name]) return;
+    ensureAutomation(name, tracks[name]?.duration || 0);
+    automation = automationByTrack[name];
+  }
   automation.activeLane ||= 'pan';
   automation.activeEffects ||= [];
   const panCurveButton = document.querySelector(`[data-pan-curves="${name}"]`);
@@ -102,7 +107,7 @@ export function refreshAutomation(name) {
       laneButtons.innerHTML = lanes.map(lane => `<button type="button" class="audio-button automation-lane" data-button-size="compact" data-select-automation-lane="${name}" data-lane="${lane}">${t(`automation.param.${lane}`)}</button>`).join('');
       laneButtons.dataset.renderedLanes = laneSignature;
       laneButtons.querySelectorAll('[data-select-automation-lane]').forEach(button => {
-        button.onclick = event => {
+        button.addEventListener('click', event => {
           if (event.button !== 0) return;
           const currentAutomation = automationByTrack[name];
           if (!currentAutomation) return;
@@ -110,7 +115,7 @@ export function refreshAutomation(name) {
           currentAutomation.activeLane = lane;
           currentAutomation.selected = 0;
           refreshAutomation(name);
-        };
+        });
         button.oncontextmenu = event => {
           const lane = button.dataset.lane;
           if (lane === 'pan' || lane === 'volume') return;
