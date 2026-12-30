@@ -81,7 +81,8 @@
 .wave-content { position: relative; width: 100%; min-width: 100%; }
 .waveform-stage { position: relative; width: 100%; height: 116px; }
 .wave-area .waveform { display: block; width: 100%; height: 116px; touch-action: none; background: #1c2028; border-radius: 7px; }
-.automation-tools { position: sticky; z-index: 4; left: 0; display: grid; gap: 5px; min-height: 0; padding: 7px 8px 8px; color: var(--muted); background: #15171c; border: 1px solid #2e333d; border-top: 0; border-radius: 0 0 8px 8px; font: 10px Consolas, 'Courier New', monospace; }
+.automation-tools { position: relative; z-index: auto; display: grid; gap: 5px; min-height: 0; min-width: 0; padding: 7px 8px 8px; color: var(--muted); background: #15171c; border: 1px solid #2e333d; border-top: 0; border-radius: 0 0 8px 8px; font: 10px Consolas, 'Courier New', monospace; }
+
 .automation-primary-row, .automation-selection-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
 .automation-primary-row { min-height: 29px; }
 .automation-selection-row { min-height: 29px; flex-wrap: wrap; justify-content: space-between; padding-top: 5px; border-top: 1px solid #292e37; }

@@ -135,7 +135,7 @@ export function setTimelineTrackZoom(track, zoomLevel, anchorRatio) {
   const content = track.querySelector('[data-wave-content]');
   if (content) content.style.width = next > 1 ? `${next * 100}%` : '';
   const controls = track.querySelector('.automation-tools');
-  if (controls) controls.style.width = next > 1 ? `${waveArea.clientWidth}px` : '';
+  if (controls) controls.style.width = '';
   track.querySelector('[data-timeline-zoom-out]')?.toggleAttribute('disabled', next <= 1);
   track.querySelector('[data-timeline-zoom-in]')?.toggleAttribute('disabled', next >= 4);
   requestAnimationFrame(() => {
@@ -162,7 +162,7 @@ export function bindTrackTimelineZoom() {
     const waveArea = track.querySelector('.wave-area');
     const controls = track.querySelector('.automation-tools');
     if (!waveArea || !controls) return;
-    controls.style.width = track.classList.contains('is-timeline-zoomed') ? `${waveArea.clientWidth}px` : '';
+    controls.style.width = '';
     const current = Number(track.dataset.timelineZoom || 1);
     const zoomOut = track.querySelector('[data-timeline-zoom-out]');
     const zoomIn = track.querySelector('[data-timeline-zoom-in]');
