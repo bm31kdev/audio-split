@@ -291,6 +291,7 @@ export function bindPlayheadSeeking() {
     };
     waveContent.addEventListener('pointerup', finishDrag);
     waveContent.addEventListener('pointercancel', finishDrag);
+    waveContent.addEventListener('lostpointercapture', finishDrag);
     playhead.addEventListener('keydown', event => {
       if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         event.preventDefault();

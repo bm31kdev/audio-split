@@ -406,7 +406,7 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
   let dragState = null; // { side: 'left'|'right', handle: HTMLElement, pointerId: number, startSeconds: number, endSeconds: number }
 
   const startDrag = (event, side) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || dragState) return;
     event.preventDefault();
     event.stopPropagation();
     dragState = { side, handle: event.currentTarget, pointerId: event.pointerId,
@@ -422,14 +422,17 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
     moveTo(event.clientX);
   };
 
-  const endDrag = (event) => {
+  const endDrag = (event, cancelled = false) => {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
     const initial = dragState;
-    const current = timelineLoopMarkers.get(name)?.get(loop.id);
-    try {
-      dragState.handle.releasePointerCapture(event.pointerId);
-    } catch {}
     dragState = null;
+    try { initial.handle.releasePointerCapture(event.pointerId); } catch {}
+    if (cancelled) {
+      updateLoopMarker(name, loop.id, { startSeconds: initial.startSeconds, endSeconds: initial.endSeconds });
+      updateRegionGeometry();
+      return;
+    }
+    const current = timelineLoopMarkers.get(name)?.get(loop.id);
     if (current && (initial.startSeconds !== current.startSeconds || initial.endSeconds !== current.endSeconds)) markProjectDirty();
   };
 
@@ -439,10 +442,35 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
   rightHandle.addEventListener('pointermove', moveDrag);
   leftHandle.addEventListener('pointerup', endDrag);
   rightHandle.addEventListener('pointerup', endDrag);
-  leftHandle.addEventListener('pointercancel', endDrag);
-  rightHandle.addEventListener('pointercancel', endDrag);
-  leftHandle.addEventListener('lostpointercapture', endDrag);
-  rightHandle.addEventListener('lostpointercapture', endDrag);
+  leftHandle.addEventListener('pointercancel', event => endDrag(event, true));
+  rightHandle.addEventListener('pointercancel', event => endDrag(event, true));
+  leftHandle.addEventListener('lostpointercapture', event => endDrag(event, true));
+  rightHandle.addEventListener('lostpointercapture', event => endDrag(event, true));
+
+  const adjustBoundaryByKeyboard = (event, side) => {
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
+    const current = timelineLoopMarkers.get(name)?.get(loop.id);
+    if (!current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.shiftKey ? 0.01 : 0.1;
+    const currentValue = side === 'left' ? current.startSeconds : current.endSeconds;
+    const lower = side === 'left' ? 0 : current.startSeconds + sample;
+    const upper = side === 'left' ? current.endSeconds - sample : buffer.duration;
+    let next = currentValue;
+    if (key === 'Home') next = lower;
+    else if (key === 'End') next = upper;
+    else if (key === 'ArrowLeft' || key === 'ArrowDown') next -= step;
+    else next += step;
+    next = Math.max(lower, Math.min(upper, next));
+    const patch = side === 'left' ? { startSeconds: next } : { endSeconds: next };
+    if (next === currentValue || !updateLoopMarker(name, loop.id, patch)) return;
+    updateRegionGeometry();
+    markProjectDirty();
+  };
+  leftHandle.addEventListener('keydown', event => adjustBoundaryByKeyboard(event, 'left'));
+  rightHandle.addEventListener('keydown', event => adjustBoundaryByKeyboard(event, 'right'));
 }
 
 /**
@@ -466,7 +494,7 @@ function bindMarkerDrag(name, marker, control) {
   let dragState = null; // { markerId: string, pointerId: number, initialTime: number }
 
   const startDrag = (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || dragState) return;
     event.stopPropagation();
     control.focus({ preventScroll: true });
     dragState = { markerId: marker.id, pointerId: event.pointerId, initialTime: marker.timeSeconds };
@@ -486,22 +514,25 @@ function bindMarkerDrag(name, marker, control) {
     }
   };
 
-  const endDrag = (event) => {
+  const endDrag = (event, cancelled = false) => {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
     const initialTime = dragState.initialTime;
-    const current = timelineNamedMarkers.get(name)?.get(marker.id);
-    try {
-      control.releasePointerCapture(event.pointerId);
-    } catch {}
     dragState = null;
+    try { control.releasePointerCapture(event.pointerId); } catch {}
+    if (cancelled) {
+      updateNamedMarker(name, marker.id, { timeSeconds: initialTime });
+      renderTrackMarkers(name);
+      return;
+    }
+    const current = timelineNamedMarkers.get(name)?.get(marker.id);
     if (current && initialTime !== current.timeSeconds) markProjectDirty();
   };
 
   control.addEventListener('pointerdown', startDrag);
   control.addEventListener('pointermove', moveDrag);
   control.addEventListener('pointerup', endDrag);
-  control.addEventListener('pointercancel', endDrag);
-  control.addEventListener('lostpointercapture', endDrag);
+  control.addEventListener('pointercancel', event => endDrag(event, true));
+  control.addEventListener('lostpointercapture', event => endDrag(event, true));
 }
 
 /**

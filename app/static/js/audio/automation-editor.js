@@ -140,7 +140,7 @@ export function refreshAutomation(name) {
   updateLiveMix();
 }
 function startAutomationDrag(event, canvas) {
-  if (event.button !== 0 || playheadDragging || getAutomationDragging()) return;
+  if (event.button !== 0 || playheadDragging || getAutomationDragging() || automationDragState) return;
   event.preventDefault();
   const point = selectAutomationPoint(event, canvas);
   if (!point) return;
@@ -168,6 +168,7 @@ function startRegionSelectionDrag(event, canvas) {
     startX: event.clientX,
     startY: event.clientY,
     startSeconds: Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width))) * buffer.duration,
+    initialSelection: timelineSelections.has(name) ? { ...timelineSelections.get(name) } : null,
     rect,
     moved: false,
   };
@@ -186,12 +187,17 @@ function moveRegionSelectionDrag(event, canvas) {
   if (endSeconds - startSeconds < 1 / buffer.sampleRate) return;
   setTimelineSelection(drag.name, startSeconds, endSeconds);
 }
-function finishRegionSelectionDrag(event, canvas, commitClick) {
+function finishRegionSelectionDrag(event, canvas, commitClick, cancelled = false) {
   const drag = regionSelectionDragState;
   if (!drag || drag.canvas !== canvas || drag.pointerId !== event.pointerId) return;
-  if (drag.moved) moveRegionSelectionDrag(event, canvas);
+  if (!cancelled && drag.moved) moveRegionSelectionDrag(event, canvas);
   regionSelectionDragState = null;
   try { canvas.releasePointerCapture(event.pointerId); } catch {}
+  if (cancelled) {
+    if (drag.initialSelection) setTimelineSelection(drag.name, drag.initialSelection.startSeconds, drag.initialSelection.endSeconds);
+    else clearTimelineSelection(drag.name);
+    return;
+  }
   if (drag.moved && commitClick) markProjectDirty();
   if (!drag.moved && commitClick) selectAutomationPoint(event, canvas);
 }
@@ -279,7 +285,7 @@ function bindRegionSelectionHandles() {
       setTimelineSelection(name, next.startSeconds, next.endSeconds);
     };
     handle.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || !timelineSelections.has(name)) return;
+      if (event.button !== 0 || activePointerId !== null || !timelineSelections.has(name)) return;
       event.preventDefault();
       event.stopPropagation();
       activePointerId = event.pointerId;
@@ -291,22 +297,26 @@ function bindRegionSelectionHandles() {
       if (event.pointerId !== activePointerId) return;
       setBoundaryFromPointer(event);
     });
-    const finishDrag = event => {
+    const finishDrag = (event, cancelled = false) => {
       if (event.pointerId !== activePointerId) return;
       const previousSelection = initialSelection;
       const currentSelection = timelineSelections.get(name);
       activePointerId = null;
       initialSelection = null;
       try { handle.releasePointerCapture(event.pointerId); } catch {}
+      if (cancelled) {
+        if (previousSelection) setTimelineSelection(name, previousSelection.startSeconds, previousSelection.endSeconds);
+        return;
+      }
       if (previousSelection && currentSelection
         && (previousSelection.startSeconds !== currentSelection.startSeconds
           || previousSelection.endSeconds !== currentSelection.endSeconds)) {
         markProjectDirty();
       }
     };
-    handle.addEventListener('pointerup', finishDrag);
-    handle.addEventListener('pointercancel', finishDrag);
-    handle.addEventListener('lostpointercapture', finishDrag);
+    handle.addEventListener('pointerup', event => finishDrag(event));
+    handle.addEventListener('pointercancel', event => finishDrag(event, true));
+    handle.addEventListener('lostpointercapture', event => finishDrag(event, true));
     handle.addEventListener('keydown', event => {
       const selection = timelineSelections.get(name), buffer = tracks[name];
       if (!selection || !buffer) return;
@@ -427,7 +437,7 @@ export function bindAutomation() {
   });
   document.querySelectorAll('[data-waveform]').forEach(canvas => {
     canvas.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || playheadDragging || getAutomationDragging() || regionSelectionDragState) return;
+      if (event.button !== 0 || playheadDragging || getAutomationDragging() || automationDragState || regionSelectionDragState) return;
       const name = canvas.dataset.waveform, buffer = tracks[name];
       if (!buffer) return;
       if (!automationByTrack[name]) ensureAutomation(name, buffer.duration);
@@ -448,8 +458,8 @@ export function bindAutomation() {
     canvas.addEventListener('pointercancel', finishAutomationDrag);
     canvas.addEventListener('lostpointercapture', finishAutomationDrag);
     canvas.addEventListener('pointerup', event => finishRegionSelectionDrag(event, canvas, true));
-    canvas.addEventListener('pointercancel', event => finishRegionSelectionDrag(event, canvas, false));
-    canvas.addEventListener('lostpointercapture', event => finishRegionSelectionDrag(event, canvas, false));
+    canvas.addEventListener('pointercancel', event => finishRegionSelectionDrag(event, canvas, false, true));
+    canvas.addEventListener('lostpointercapture', event => finishRegionSelectionDrag(event, canvas, false, true));
     canvas.addEventListener('dragover', event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; canvas.classList.add('is-drop-target'); });
     canvas.addEventListener('dragleave', () => canvas.classList.remove('is-drop-target'));
     canvas.addEventListener('drop', async event => {
