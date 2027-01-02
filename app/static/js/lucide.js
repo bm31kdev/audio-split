@@ -35,6 +35,7 @@ const icons = {
   export: '<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
   undo: '<path d="M8 6.5 4 10.5l4 4"/><path d="M4 10.5h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<path d="m16 6.5 4 4-4 4"/><path d="M20 10.5H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
 };
 
 export function lucideIcon(name, { className = '', size = 24 } = {}) {
