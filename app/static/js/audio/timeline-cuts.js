@@ -8,6 +8,27 @@ export function getTimelineCutMarkers(name) {
   return (timelineCutMarkers.get(name) || []).map(marker => ({ ...marker }));
 }
 
+export function getTimelineSplits() {
+  return Object.fromEntries([...timelineSplits].map(([name, splits]) => [
+    name, splits.map(split => ({ ...split })),
+  ]));
+}
+
+export function restoreTimelineSplits(payload = {}) {
+  timelineSplits.clear();
+  for (const [name, buffer] of Object.entries(tracks)) {
+    const seenIds = new Set();
+    const splits = (Array.isArray(payload?.[name]) ? payload[name] : [])
+      .filter(split => Number.isSafeInteger(split?.id) && split.id > 0
+        && Number.isFinite(split.seconds) && split.seconds > 0 && split.seconds < buffer.duration
+        && !seenIds.has(split.id) && seenIds.add(split.id))
+      .map(split => Object.freeze({ id: split.id, seconds: split.seconds }))
+      .sort((left, right) => left.seconds - right.seconds);
+    if (splits.length) timelineSplits.set(name, splits);
+    renderTimelineCutMarkers(name);
+  }
+}
+
 export function clearTimelineCutMarkers() {
   timelineCutMarkers.clear();
   timelineSplits.clear();
@@ -87,6 +108,7 @@ export function splitTimelineRegionAtPlayhead(name, seconds = playheadOffset) {
   splits.sort((left, right) => left.seconds - right.seconds);
   timelineSplits.set(name, splits);
   renderTimelineCutMarkers(name);
+  markProjectDirty({ persist: false });
   return { ok: true, segments: getTimelineSegments(name) };
 }
 
@@ -114,6 +136,7 @@ export function removeTimelineSplit(name, splitId) {
   splits.splice(index, 1);
   if (!splits.length) timelineSplits.delete(name);
   renderTimelineCutMarkers(name);
+  markProjectDirty({ persist: false });
   return true;
 }
 

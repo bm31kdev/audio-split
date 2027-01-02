@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+require('./_setup-mock.js');
 
 // ---------------------------------------------------------------------------
 // Item 41 — Undo/Redo sur les opérations de région
@@ -11,6 +12,112 @@ const { pathToFileURL } = require('node:url');
 const undoUrl = pathToFileURL(path.join(
   __dirname, '..', 'app', 'static', 'js', 'undo-history.js',
 ));
+const audioEngineUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio-engine.js',
+));
+const timelineEditsUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-edits.js',
+));
+const timelineCutsUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-cuts.js',
+));
+const timelineStateUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-state.js',
+));
+
+class TestAudioBuffer {
+  constructor(channels, length, sampleRate) {
+    this.numberOfChannels = channels;
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.duration = length / sampleRate;
+    this.channelData = Array.from({ length: channels }, () => new Float32Array(length).fill(0.5));
+  }
+
+  getChannelData(channel) { return this.channelData[channel]; }
+  copyFromChannel(destination, channel, start = 0) {
+    destination.set(this.channelData[channel].subarray(start, start + destination.length));
+  }
+  copyToChannel(source, channel, start = 0) {
+    this.channelData[channel].set(source.subarray(0, this.length - start), start);
+  }
+}
+
+class TestAudioContext {
+  constructor() { this.state = 'running'; this.currentTime = 0; }
+  createBuffer(channels, length, sampleRate) { return new TestAudioBuffer(channels, length, sampleRate); }
+}
+
+async function loadTimelineModules() {
+  globalThis.devicePixelRatio ||= 1;
+  if (typeof window.dispatchEvent !== 'function') window.dispatchEvent = () => true;
+  if (typeof document.getElementById !== 'function') document.getElementById = () => null;
+  const [undo, audioEngine, edits, cuts, timelineState] = await Promise.all([
+    import(undoUrl.href),
+    import(audioEngineUrl.href),
+    import(timelineEditsUrl.href),
+    import(timelineCutsUrl.href),
+    import(timelineStateUrl.href),
+  ]);
+  globalThis.AudioContext = TestAudioContext;
+  audioEngine.ensureAudioContext();
+  return { ...undo, audioEngine, edits, cuts, timelineState };
+}
+
+function resetTimelineFixture(modules) {
+  for (const name of Object.keys(modules.audioEngine.tracks)) delete modules.audioEngine.tracks[name];
+  for (const map of Object.values(modules.timelineState)) {
+    if (map instanceof Map) map.clear();
+  }
+}
+
+function makeBuffer(channels = 2, duration = 10, sampleRate = 10) {
+  return new TestAudioBuffer(channels, duration * sampleRate, sampleRate);
+}
+
+function makeRegionHistory(modules) {
+  let history;
+  let dirtyEvents = 0;
+  let nonPersistentEvents = 0;
+  const originalDispatch = window.dispatchEvent;
+  window.dispatchEvent = event => {
+    if (event?.type === 'audiosplit:project-dirty') {
+      dirtyEvents += 1;
+      if (event.detail?.persist === false) nonPersistentEvents += 1;
+      history?.recordChange();
+    }
+    return originalDispatch.call(window, event);
+  };
+  history = modules.createUndoHistory({
+    capture: () => ({
+      selections: modules.edits.getTimelineSelections(),
+      splits: modules.cuts.getTimelineSplits(),
+      fades: modules.edits.getTimelineFades(),
+      silences: modules.edits.getTimelineSilenceRanges(),
+    }),
+    restore: async snapshot => {
+      modules.edits.restoreTimelineSilenceRanges(snapshot.silences);
+      modules.cuts.restoreTimelineSplits(snapshot.splits);
+      modules.edits.restoreTimelineSelections(snapshot.selections);
+      modules.edits.restoreTimelineFades(snapshot.fades);
+    },
+    onChange: () => {},
+  });
+  return {
+    history,
+    get dirtyEvents() { return dirtyEvents; },
+    get nonPersistentEvents() { return nonPersistentEvents; },
+    restoreDispatch() { window.dispatchEvent = originalDispatch; },
+  };
+}
+
+function setupTrack(modules, name = 'vocals', duration = 10) {
+  const buffer = makeBuffer(2, duration);
+  modules.audioEngine.tracks[name] = buffer;
+  modules.timelineState.timelineBaseBuffers.set(name, buffer);
+  modules.edits.setTimelineBaseBuffer(name, buffer);
+  return buffer;
+}
 
 test('createUndoHistory records a change and restores it on undo', async () => {
   const { createUndoHistory } = await import(undoUrl.href);
@@ -80,6 +187,140 @@ test('createUndoHistory reset clears stacks', async () => {
   history.reset();
   assert.equal(await history.undo(), false); // pile vide
   assert.equal(restoreCount, 0);
+});
+
+test('item 41: trim selection is undoable and redoable without changing source samples', async () => {
+  const modules = await loadTimelineModules();
+  resetTimelineFixture(modules);
+  const source = setupTrack(modules);
+  const originalSamples = source.getChannelData(0).slice();
+  modules.edits.setTimelineSelection('vocals', 2, 8);
+  const transaction = makeRegionHistory(modules);
+  try {
+    assert.equal(modules.edits.trimTimelineSelection('vocals', 1, 1), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 3, endSeconds: 7 });
+    assert.equal(transaction.nonPersistentEvents, 1);
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 2, endSeconds: 8 });
+    assert.equal(await transaction.history.redo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 3, endSeconds: 7 });
+    assert.equal(modules.audioEngine.tracks.vocals, source);
+    assert.deepEqual(source.getChannelData(0), originalSamples);
+  } finally {
+    transaction.restoreDispatch();
+  }
+});
+
+test('item 41: ripple delete restores every affected track selection', async () => {
+  const modules = await loadTimelineModules();
+  resetTimelineFixture(modules);
+  setupTrack(modules, 'vocals');
+  setupTrack(modules, 'drums');
+  modules.edits.setTimelineSelection('vocals', 2, 4);
+  modules.edits.setTimelineSelection('drums', 6, 8);
+  const transaction = makeRegionHistory(modules);
+  try {
+    assert.equal(modules.edits.rippleDeleteTimelineSelection('vocals'), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('drums'), { startSeconds: 4, endSeconds: 6 });
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 2, endSeconds: 4 });
+    assert.deepEqual(modules.edits.getTimelineSelection('drums'), { startSeconds: 6, endSeconds: 8 });
+    assert.equal(await transaction.history.redo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('drums'), { startSeconds: 4, endSeconds: 6 });
+  } finally {
+    transaction.restoreDispatch();
+  }
+});
+
+test('item 41: silence undo restores the base buffer and redo rebuilds only playback audio', async () => {
+  const modules = await loadTimelineModules();
+  resetTimelineFixture(modules);
+  const source = setupTrack(modules);
+  const originalSamples = source.getChannelData(0).slice();
+  modules.edits.setTimelineSelection('vocals', 2, 4);
+  const transaction = makeRegionHistory(modules);
+  try {
+    assert.equal(modules.edits.silenceTimelineSelection('vocals'), true);
+    assert.deepEqual(modules.edits.getTimelineSilenceRanges(), {
+      vocals: [{ startSeconds: 2, endSeconds: 4 }],
+    });
+    const capturedRanges = modules.edits.getTimelineSilenceRanges();
+    capturedRanges.vocals[0].startSeconds = 3;
+    assert.deepEqual(modules.edits.getTimelineSilenceRanges(), {
+      vocals: [{ startSeconds: 2, endSeconds: 4 }],
+    });
+    assert.notEqual(modules.audioEngine.tracks.vocals, source);
+    assert.equal(modules.audioEngine.tracks.vocals.getChannelData(0)[20], 0);
+    assert.deepEqual(source.getChannelData(0), originalSamples);
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineSilenceRanges(), {});
+    assert.equal(modules.audioEngine.tracks.vocals, source);
+    assert.equal(await transaction.history.redo(), true);
+    assert.deepEqual(modules.edits.getTimelineSilenceRanges(), {
+      vocals: [{ startSeconds: 2, endSeconds: 4 }],
+    });
+    assert.notEqual(modules.audioEngine.tracks.vocals, source);
+    assert.deepEqual(source.getChannelData(0), originalSamples);
+  } finally {
+    transaction.restoreDispatch();
+  }
+});
+
+test('item 42: split, fade, and moved selection each undo and redo in sequence', async () => {
+  const modules = await loadTimelineModules();
+  resetTimelineFixture(modules);
+  const source = setupTrack(modules);
+  const originalSamples = source.getChannelData(0).slice();
+  modules.edits.setTimelineSelection('vocals', 0, 10);
+  const transaction = makeRegionHistory(modules);
+  try {
+    const split = modules.cuts.splitTimelineRegionAtPlayhead('vocals', 5);
+    assert.equal(split.ok, true);
+    assert.equal(transaction.dirtyEvents, 1);
+    assert.equal(transaction.nonPersistentEvents, 1);
+    assert.equal(modules.cuts.getTimelineSegments('vocals').length, 2);
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.cuts.getTimelineSplits(), {});
+    assert.equal(modules.cuts.getTimelineSegments('vocals').length, 1);
+    assert.equal(await transaction.history.redo(), true);
+    assert.equal(modules.cuts.getTimelineSplits().vocals[0].seconds, 5);
+    assert.equal(await transaction.history.undo(), true);
+
+    assert.equal(modules.edits.setTimelineFadeIn('vocals', 0, 10, 2), true);
+    modules.audioEngine.markProjectDirty();
+    assert.ok(modules.edits.getTimelineFades().vocals.length > 0);
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineFades(), {});
+    assert.equal(await transaction.history.redo(), true);
+    assert.ok(modules.edits.getTimelineFades().vocals.length > 0);
+    assert.equal(await transaction.history.undo(), true);
+
+    const selectionEventsBeforeDrag = transaction.dirtyEvents;
+    transaction.history.beginInteraction('selection-drag');
+    modules.edits.setTimelineSelection('vocals', 1, 9);
+    modules.edits.setTimelineSelection('vocals', 2, 8);
+    modules.audioEngine.markProjectDirty({ persist: false });
+    transaction.history.endInteraction('selection-drag');
+    assert.equal(transaction.dirtyEvents, selectionEventsBeforeDrag + 1);
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 0, endSeconds: 10 });
+    assert.equal(await transaction.history.redo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 2, endSeconds: 8 });
+    assert.equal(await transaction.history.undo(), true);
+    assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 0, endSeconds: 10 });
+    assert.equal(await transaction.history.undo(), false);
+
+    const trackStateUrl = pathToFileURL(path.join(
+      __dirname, '..', 'app', 'static', 'js', 'track-state.js',
+    ));
+    const { savePayload } = await import(trackStateUrl.href);
+    const projectPayload = savePayload();
+    assert.equal(Object.hasOwn(projectPayload, 'timelineSelections'), false);
+    assert.equal(Object.hasOwn(projectPayload, 'timelineSplits'), false);
+    assert.deepEqual(source.getChannelData(0), originalSamples);
+  } finally {
+    transaction.restoreDispatch();
+  }
 });
 
 // ---------------------------------------------------------------------------

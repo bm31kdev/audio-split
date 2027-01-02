@@ -27,6 +27,8 @@ import { createRefinementWorkflow } from './js/features/refinement-workflow.js';
 import { createMixerReset } from './js/features/mixer-reset.js';
 import { createShortcutController } from './js/features/shortcut-controller.js';
 import { createLanguageSync } from './js/features/language-sync.js';
+import { getTimelineSelections, restoreTimelineSelections } from './js/audio/timeline-edits.js';
+import { getTimelineSplits, restoreTimelineSplits } from './js/audio/timeline-cuts.js';
 window.addEventListener('error', event => { if (event.error) reportBrowserError(event.error, 'interface'); });
 window.addEventListener('unhandledrejection', event => reportBrowserError(event.reason, 'interface'));
 enhanceStyledDropdowns(document);
@@ -131,7 +133,13 @@ const initializeModalComponents = createModalSetup({
 });
 
 function captureUndoState() {
-  return { payload: savePayload(), currentMixTransform: { ...currentMixTransform }, renderedTransform: { ...renderedTransform } };
+  return {
+    payload: savePayload(),
+    timelineSelections: getTimelineSelections(),
+    timelineSplits: getTimelineSplits(),
+    currentMixTransform: { ...currentMixTransform },
+    renderedTransform: { ...renderedTransform },
+  };
 }
 async function restoreUndoState(snapshot) {
   const targetTransform = snapshot.renderedTransform || snapshot.currentMixTransform;
@@ -152,13 +160,15 @@ async function restoreUndoState(snapshot) {
     };
   });
   restoreTimelineSilenceRanges(snapshot.payload.timelineSilenceRanges || {});
-  restoreTimelineFades(snapshot.payload.timelineFades || {});
   const names = Object.keys(tracks);
   const viewState = Object.fromEntries(names.map(name => {
     const track = document.querySelector(`[data-track="${name}"]`);
     return [name, { zoom: track?.dataset.timelineZoom || '1', scrollLeft: track?.querySelector('.wave-area')?.scrollLeft || 0 }];
   }));
   renderTracks(names, snapshot.payload.settings || {});
+  restoreTimelineSplits(snapshot.timelineSplits || {});
+  restoreTimelineSelections(snapshot.timelineSelections || {});
+  restoreTimelineFades(snapshot.payload.timelineFades || {});
   updateLiveMix();
   names.forEach(name => {
     const track = document.querySelector(`[data-track="${name}"]`);
@@ -189,7 +199,7 @@ function updateUndoButtons({ canUndo = false, canRedo = false, busy = false } = 
 }
 const undoHistory = createUndoHistory({ capture: captureUndoState, restore: restoreUndoState, onChange: updateUndoButtons });
 document.addEventListener('pointerdown', event => {
-  if (event.target instanceof Element && event.target.closest('input[type="range"], canvas[data-waveform], [data-playhead]')) undoHistory.beginInteraction('pointer');
+  if (event.target instanceof Element && event.target.closest('input[type="range"], canvas[data-waveform], [data-playhead], [data-region-selection-handle]')) undoHistory.beginInteraction('pointer');
 }, true);
 document.addEventListener('pointerup', () => undoHistory.endInteraction('pointer'), true);
 document.addEventListener('pointercancel', () => undoHistory.endInteraction('pointer'), true);
@@ -254,7 +264,8 @@ document.addEventListener('click', async (event) => {
   showAppPage(page);
 });
 function markProjectDirty() { window.dispatchEvent(new Event('audiosplit:project-dirty')); }
-window.addEventListener('audiosplit:project-dirty', () => {
+window.addEventListener('audiosplit:project-dirty', event => {
+  if (event.detail?.persist === false) return;
   if (!activeProjectId && !currentJobId) return;
   projectDirty = true; projectRevision += 1; autosaveNotice(activeProjectId ? (projectServerUnavailable ? 'networkError' : 'dirty') : 'waiting');
 });

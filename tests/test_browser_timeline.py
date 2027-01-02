@@ -259,6 +259,7 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
     assert changed_start["startSeconds"] == pytest.approx(0.9, abs=0.02)
     assert changed_start["endSeconds"] == pytest.approx(1.5)
 
+
     end_box = end_handle.bounding_box()
     assert end_box
     page.mouse.move(end_box["x"] + end_box["width"] / 2, end_box["y"] + end_box["height"] / 2)
@@ -330,3 +331,75 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
 
     assert zoomed_count > initial_count
     assert any("." in label for label in page.evaluate("(width) => window.__waveformTickLabels[width]", zoomed_width))
+
+
+def test_region_split_fade_and_selection_drag_support_undo_redo(checked_page, studio_url, browser_wav_bytes):
+    page = checked_page
+    page.goto(f"{studio_url}/#home")
+    page.locator("#fileInput").set_input_files({
+        "name": "Region history.wav",
+        "mimeType": "audio/wav",
+        "buffer": browser_wav_bytes,
+    })
+    page.locator("#separateButton").click()
+    page.locator("#acceptAnalysisButton").click(timeout=15_000)
+    expect(page.locator("#mixer")).to_be_visible()
+
+    page.evaluate("""async () => {
+      const { setTimelineSelection, seekMix } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0, 3);
+      seekMix(1.5, false);
+    }""")
+    page.locator('[data-region-split="vocals"]').click()
+    expect(page.locator('[data-cut-markers="vocals"] .is-region-split')).to_have_count(1)
+    page.locator("#undoButton").click()
+    expect(page.locator('[data-cut-markers="vocals"] .is-region-split')).to_have_count(0)
+    page.locator("#redoButton").click()
+    expect(page.locator('[data-cut-markers="vocals"] .is-region-split')).to_have_count(1)
+    page.locator("#undoButton").click()
+
+    page.evaluate("""async () => {
+      const { tracks, setTimelineSelection, setTimelineFadeIn, markProjectDirty } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0, tracks.vocals.duration);
+      setTimelineFadeIn('vocals', 0, tracks.vocals.duration, 0.6);
+      markProjectDirty();
+    }""")
+    expect(page.locator('[data-fade-handles="vocals"] .timeline-fade-in-handle')).to_have_count(1)
+    page.locator("#undoButton").click()
+    expect(page.locator('[data-fade-handles="vocals"] .timeline-fade-in-handle')).to_have_count(0)
+    page.locator("#redoButton").click()
+    expect(page.locator('[data-fade-handles="vocals"] .timeline-fade-in-handle')).to_have_count(1)
+    page.locator("#undoButton").click()
+
+    page.evaluate("""async () => {
+      const { setTimelineSelection, markProjectDirty } = await import('/static/js/audio-engine.js');
+      setTimelineSelection('vocals', 0.5, 1.5);
+      markProjectDirty();
+    }""")
+    canvas = page.locator('[data-waveform="vocals"]')
+    bounds = canvas.bounding_box()
+    assert bounds
+    drag_y = bounds["y"] + bounds["height"] - 8
+    page.mouse.move(bounds["x"] + bounds["width"] * 0.2, drag_y)
+    page.mouse.down()
+    page.mouse.move(bounds["x"] + bounds["width"] * 0.6, drag_y, steps=5)
+    page.mouse.up()
+    moved = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert moved["startSeconds"] == pytest.approx(0.6, abs=0.03)
+    assert moved["endSeconds"] == pytest.approx(1.8, abs=0.03)
+    page.locator("#undoButton").click()
+    restored = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert restored["startSeconds"] == pytest.approx(0.5)
+    assert restored["endSeconds"] == pytest.approx(1.5)
+    page.locator("#redoButton").click()
+    redone = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert redone == moved

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { getSilenceEnvelopeAt } = require('../app/static/js/timeline-units.mjs');
+const { applyTimelineSilenceRanges, getSilenceEnvelopeAt } = require('../app/static/js/timeline-units.mjs');
 
 test('getSilenceEnvelopeAt returns 1 when no ranges', () => {
   assert.equal(getSilenceEnvelopeAt([], 5), 1);
@@ -36,4 +36,15 @@ test('getSilenceEnvelopeAt handles malformed ranges gracefully', () => {
   ];
   assert.equal(getSilenceEnvelopeAt(ranges, 3), 0);
   assert.equal(getSilenceEnvelopeAt(ranges, 5), 1);
+});
+
+test('silence playback edits apply to a derived copy and preserve source samples', () => {
+  const source = Float32Array.from([0.25, 0.5, 0.75, 1]);
+  const sourceBefore = source.slice();
+  const playbackCopy = source.slice();
+
+  applyTimelineSilenceRanges(playbackCopy, 2, [{ startSeconds: 0.5, endSeconds: 1.5 }]);
+
+  assert.deepEqual([...source], [...sourceBefore]);
+  assert.deepEqual([...playbackCopy], [0.25, 0, 0, 1]);
 });

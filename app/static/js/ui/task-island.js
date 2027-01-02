@@ -26,7 +26,9 @@ export function createTaskIsland({ $, getPlaybackSnapshot, timelineDuration, for
       duration: completed ? 4500 : ['error', 'manualError'].includes(state) ? 7000 : 0,
     });
   }
-  function markProjectDirty() { window.dispatchEvent(new Event('audiosplit:project-dirty')); }
+  function markProjectDirty({ persist = true } = {}) {
+    window.dispatchEvent(new CustomEvent('audiosplit:project-dirty', { detail: { persist } }));
+  }
   function clockTime() { return new Intl.DateTimeFormat(getLanguage() === 'en' ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date()); }
 
   const islandStateLabel = state => {

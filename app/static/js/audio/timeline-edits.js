@@ -50,6 +50,27 @@ export function getTimelineSelection(name) {
   return selection ? { ...selection } : null;
 }
 
+export function getTimelineSelections() {
+  return Object.fromEntries([...timelineSelections].map(([name, selection]) => [name, { ...selection }]));
+}
+
+export function restoreTimelineSelections(payload = {}) {
+  timelineSelections.clear();
+  for (const [name, buffer] of Object.entries(tracks)) {
+    const selection = payload?.[name];
+    if (selection && Number.isFinite(selection.startSeconds) && Number.isFinite(selection.endSeconds)) {
+      const startSeconds = Math.max(0, Math.min(buffer.duration, selection.startSeconds));
+      const endSeconds = Math.max(0, Math.min(buffer.duration, selection.endSeconds));
+      if (endSeconds - startSeconds >= 1 / buffer.sampleRate) {
+        timelineSelections.set(name, createTimelineSelection(startSeconds, endSeconds));
+      }
+    }
+    updateRegionSelection(name);
+    renderTimelineFadeHandles(name);
+    renderRegionVisuals(name);
+  }
+}
+
 function renderTimelineEdits(name) {
   const source = timelineBaseBuffers.get(name);
   if (!source) return false;
@@ -1002,7 +1023,7 @@ export function trimTimelineSelection(name, leftTrimSeconds = 0, rightTrimSecond
   updateRegionSelection(name);
   renderTimelineFadeHandles(name);
   renderRegionVisuals(name);
-  markProjectDirty();
+  markProjectDirty({ persist: false });
   status(t('timeline.trimRegionDone', {
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
     start: formatTimelineTick(trimmed.startSeconds, 0.000001),
@@ -1050,7 +1071,7 @@ export function rippleDeleteTimelineSelection(name) {
     renderTimelineFadeHandles(trackName);
     renderRegionVisuals(trackName);
   }
-  markProjectDirty();
+  markProjectDirty({ persist: false });
   status(t('timeline.rippleDeleteDone', {
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
     delta: formatTimelineTick(deletedDuration, 0.000001),

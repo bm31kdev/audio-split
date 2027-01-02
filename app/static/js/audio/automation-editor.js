@@ -192,6 +192,7 @@ function finishRegionSelectionDrag(event, canvas, commitClick) {
   if (drag.moved) moveRegionSelectionDrag(event, canvas);
   regionSelectionDragState = null;
   try { canvas.releasePointerCapture(event.pointerId); } catch {}
+  if (drag.moved && commitClick) markProjectDirty({ persist: false });
   if (!drag.moved && commitClick) selectAutomationPoint(event, canvas);
 }
 function bindRegionSelectionHandles() {
@@ -259,6 +260,7 @@ function bindRegionSelectionHandles() {
     if (!region || !content || !name) return;
     const boundary = handle.dataset.regionSelectionHandle;
     let activePointerId = null;
+    let initialSelection = null;
     const setBoundaryFromPointer = event => {
       const buffer = tracks[name], selection = timelineSelections.get(name);
       if (!buffer || !selection) return;
@@ -279,6 +281,7 @@ function bindRegionSelectionHandles() {
       event.preventDefault();
       event.stopPropagation();
       activePointerId = event.pointerId;
+      initialSelection = { ...timelineSelections.get(name) };
       handle.focus({ preventScroll: true });
       try { handle.setPointerCapture(event.pointerId); } catch {}
     });
@@ -288,8 +291,16 @@ function bindRegionSelectionHandles() {
     });
     const finishDrag = event => {
       if (event.pointerId !== activePointerId) return;
+      const previousSelection = initialSelection;
+      const currentSelection = timelineSelections.get(name);
       activePointerId = null;
+      initialSelection = null;
       try { handle.releasePointerCapture(event.pointerId); } catch {}
+      if (previousSelection && currentSelection
+        && (previousSelection.startSeconds !== currentSelection.startSeconds
+          || previousSelection.endSeconds !== currentSelection.endSeconds)) {
+        markProjectDirty({ persist: false });
+      }
     };
     handle.addEventListener('pointerup', finishDrag);
     handle.addEventListener('pointercancel', finishDrag);
