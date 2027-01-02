@@ -814,4 +814,44 @@ test('getPyramidForTrack returns null for null or undefined buffer', async () =>
   assert.equal(getPyramidForTrack('track-y', undefined, 0), null);
 });
 
+test('measures cold and warm waveform cache for six 15-minute stems and prunes removed tracks', async (context) => {
+  const {
+    getPyramidForTrack,
+    prunePyramidCache,
+    clearAllPyramids,
+  } = await import(unitsUrl.href);
+  clearAllPyramids();
+  const sampleRate = 8_000;
+  const sampleCount = sampleRate * 15 * 60;
+  const buffers = Array.from({ length: 6 }, () => {
+    const samples = new Float32Array(sampleCount);
+    return {
+      duration: 15 * 60,
+      length: sampleCount,
+      sampleRate,
+      numberOfChannels: 1,
+      getChannelData: () => samples,
+    };
+  });
 
+  const coldStart = process.hrtime.bigint();
+  const coldPyramids = buffers.map((buffer, index) => getPyramidForTrack('long-stem-' + index, buffer, 0));
+  const coldMilliseconds = Number(process.hrtime.bigint() - coldStart) / 1e6;
+  const warmStart = process.hrtime.bigint();
+  const warmPyramids = buffers.map((buffer, index) => getPyramidForTrack('long-stem-' + index, buffer, 0));
+  const warmMilliseconds = Number(process.hrtime.bigint() - warmStart) / 1e6;
+
+  assert.ok(coldMilliseconds >= 0);
+  assert.ok(warmMilliseconds >= 0);
+  assert.equal(coldPyramids.length, 6);
+  assert.ok(coldPyramids.every((pyramid, index) => pyramid === warmPyramids[index]));
+  assert.ok(coldPyramids.every(pyramid => pyramid.levels.reduce((sum, level) => sum + level.byteLength, 0) > 0));
+
+  prunePyramidCache(['long-stem-0']);
+  const retained = getPyramidForTrack('long-stem-0', buffers[0], 0);
+  const rebuilt = getPyramidForTrack('long-stem-1', buffers[1], 0);
+  assert.equal(retained, coldPyramids[0]);
+  assert.notEqual(rebuilt, coldPyramids[1]);
+  clearAllPyramids();
+  context.diagnostic('15-minute / six-stem min-max cache: cold ' + coldMilliseconds.toFixed(1) + ' ms, warm ' + warmMilliseconds.toFixed(1) + ' ms.');
+});

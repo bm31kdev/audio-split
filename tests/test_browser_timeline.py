@@ -404,3 +404,206 @@ def test_region_split_fade_and_selection_drag_support_undo_redo(checked_page, st
       return getTimelineSelection('vocals');
     }""")
     assert redone == moved
+
+def test_waveform_redraws_at_high_dpi_and_after_viewport_resize(checked_page, studio_url, browser_wav_bytes):
+    page = checked_page
+    page.set_viewport_size({"width": 1360, "height": 900})
+    page.goto(f"{studio_url}/#home")
+    page.locator("#fileInput").set_input_files({
+        "name": "Waveform density.wav",
+        "mimeType": "audio/wav",
+        "buffer": browser_wav_bytes,
+    })
+    page.locator("#separateButton").click()
+    page.locator("#acceptAnalysisButton").click(timeout=15_000)
+    expect(page.locator("#mixer")).to_be_visible()
+
+    initial = page.evaluate("""async () => {
+      const { tracks, drawWaveform, getPyramidForTrack } = await import('/static/js/audio-engine.js');
+      const canvas = document.querySelector('[data-waveform="vocals"]');
+      const buffer = tracks.vocals;
+      const channel = buffer.getChannelData(0);
+      window.__waveformOriginal = { buffer, channel, sample: channel[0] };
+      window.__waveformPyramid = getPyramidForTrack('vocals', buffer, 0);
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+      drawWaveform('vocals', buffer);
+      return {
+        width: canvas.width,
+        height: canvas.height,
+        cssWidth: canvas.clientWidth,
+        cssHeight: canvas.clientHeight,
+        samePyramid: getPyramidForTrack('vocals', buffer, 0) === window.__waveformPyramid,
+      };
+    }""")
+    assert initial["width"] == round(max(120, initial["cssWidth"]) * 2)
+    assert initial["height"] == round(max(40, initial["cssHeight"]) * 2)
+    assert initial["samePyramid"]
+
+    page.set_viewport_size({"width": 960, "height": 900})
+    page.wait_for_function("""() => {
+      const canvas = document.querySelector('[data-waveform="vocals"]');
+      return canvas.width === Math.round(Math.max(120, canvas.clientWidth) * window.devicePixelRatio)
+        && canvas.height === Math.round(Math.max(40, canvas.clientHeight) * window.devicePixelRatio);
+    }""")
+    resized = page.evaluate("""async () => {
+      const { tracks, getPyramidForTrack } = await import('/static/js/audio-engine.js');
+      const canvas = document.querySelector('[data-waveform="vocals"]');
+      const channel = tracks.vocals.getChannelData(0);
+      return {
+        width: canvas.width,
+        expectedWidth: Math.round(Math.max(120, canvas.clientWidth) * window.devicePixelRatio),
+        sameBuffer: tracks.vocals === window.__waveformOriginal.buffer,
+        sameChannel: channel === window.__waveformOriginal.channel,
+        sameSample: channel[0] === window.__waveformOriginal.sample,
+        samePyramid: getPyramidForTrack('vocals', tracks.vocals, 0) === window.__waveformPyramid,
+      };
+    }""")
+    assert resized["width"] == resized["expectedWidth"]
+    assert resized["sameBuffer"] and resized["sameChannel"] and resized["sameSample"]
+    assert resized["samePyramid"]
+
+
+def test_timeline_pointer_cancel_restores_gestures_and_loop_handles_are_accessible(
+    checked_page, studio_url, browser_wav_bytes,
+):
+    page = checked_page
+    page.goto(f"{studio_url}/#home")
+    page.locator("#fileInput").set_input_files({
+        "name": "Timeline pointer gestures.wav",
+        "mimeType": "audio/wav",
+        "buffer": browser_wav_bytes,
+    })
+    page.locator("#separateButton").click()
+    page.locator("#acceptAnalysisButton").click(timeout=15_000)
+    expect(page.locator("#mixer")).to_be_visible()
+
+    page.evaluate("""async () => {
+      const {
+        tracks, drawWaveform, setTimelineSelection, addNamedMarker, addLoopMarker,
+      } = await import('/static/js/audio-engine.js');
+      const buffer = tracks.vocals;
+      window.__gestureSource = { buffer, channel: buffer.getChannelData(0), sample: buffer.getChannelData(0)[0] };
+      setTimelineSelection('vocals', 0.5, 1.5);
+      window.__gestureMarker = addNamedMarker('vocals', 1, 'Touch marker');
+      window.__gestureLoop = addLoopMarker('vocals', 0.5, 2.5, 'Touch loop');
+      drawWaveform('vocals', buffer);
+      window.__dirtyDuringGestureTest = 0;
+      window.addEventListener('audiosplit:project-dirty', () => { window.__dirtyDuringGestureTest += 1; });
+    }""")
+
+    start_handle = page.locator('[data-timeline-markers="vocals"] [data-loop-id] .timeline-loop-handle-left')
+    expect(start_handle).to_have_attribute("role", "slider")
+    expect(start_handle).to_have_attribute("aria-keyshortcuts", re.compile("ArrowRight.*Home End"))
+    expect(start_handle).to_have_attribute("aria-valuetext", re.compile("secondes"))
+    start_handle.focus()
+    page.keyboard.press("ArrowRight")
+    loop_after_key = page.evaluate("""async () => {
+      const { getLoopMarkers } = await import('/static/js/audio-engine.js');
+      return getLoopMarkers('vocals').find(loop => loop.id === window.__gestureLoop.id);
+    }""")
+    assert loop_after_key["startSeconds"] == pytest.approx(0.6, abs=1e-4)
+    expect(start_handle).to_have_attribute("aria-valuenow", "0.6")
+
+    marker = page.locator('[data-timeline-markers="vocals"] [data-marker-id]')
+    marker_bounds = marker.bounding_box()
+    assert marker_bounds
+    marker_drag = page.evaluate("""({ markerId, x, y }) => {
+      const marker = document.querySelector('[data-marker-id="' + markerId + '"]');
+      const send = (target, type, pointerId, clientX) => target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId, pointerType: 'touch', button: 0, clientX, clientY: y,
+      }));
+      send(marker, 'pointerdown', 41, x);
+      send(marker, 'pointerdown', 42, x);
+      send(marker, 'pointermove', 42, window.innerWidth * 0.9);
+      send(marker, 'pointermove', 41, window.innerWidth * 0.8);
+      send(marker, 'pointercancel', 41, window.innerWidth * 0.8);
+      return true;
+    }""", {"markerId": page.evaluate("() => window.__gestureMarker.id"), "x": marker_bounds["x"] + marker_bounds["width"] / 2, "y": marker_bounds["y"] + marker_bounds["height"] / 2})
+    assert marker_drag
+    marker_time = page.evaluate("""async () => {
+      const { getNamedMarkers } = await import('/static/js/audio-engine.js');
+      return getNamedMarkers('vocals').find(marker => marker.id === window.__gestureMarker.id).timeSeconds;
+    }""")
+    assert marker_time == pytest.approx(1)
+    dirty_before_cancelled_gestures = page.evaluate("() => window.__dirtyDuringGestureTest")
+
+    loop_handle = page.locator('[data-timeline-markers="vocals"] [data-loop-id] .timeline-loop-handle-left')
+    loop_bounds = loop_handle.bounding_box()
+    assert loop_bounds
+    page.evaluate("""({ x, y }) => {
+      const handle = document.querySelector('[data-timeline-markers="vocals"] [data-loop-id] .timeline-loop-handle-left');
+      const region = handle.parentElement;
+      const rect = region.getBoundingClientRect();
+      const send = (target, type, pointerId, clientX) => target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId, pointerType: 'touch', button: 0, clientX, clientY: y,
+      }));
+      send(handle, 'pointerdown', 51, x);
+      send(handle, 'pointerdown', 52, x);
+      send(handle, 'pointermove', 52, rect.right);
+      send(handle, 'pointermove', 51, rect.left + rect.width * 0.55);
+      send(handle, 'pointercancel', 51, rect.left + rect.width * 0.55);
+    }""", {"x": loop_bounds["x"] + loop_bounds["width"] / 2, "y": loop_bounds["y"] + loop_bounds["height"] / 2})
+    loop_after_cancel = page.evaluate("""async () => {
+      const { getLoopMarkers } = await import('/static/js/audio-engine.js');
+      return getLoopMarkers('vocals').find(loop => loop.id === window.__gestureLoop.id);
+    }""")
+    assert loop_after_cancel["startSeconds"] == pytest.approx(0.6, abs=1e-4)
+    assert loop_after_cancel["endSeconds"] == pytest.approx(2.5)
+
+    selection_handle = page.locator('[data-region-selection="vocals"] [data-region-selection-handle="start"]')
+    selection_bounds = selection_handle.bounding_box()
+    assert selection_bounds
+    page.evaluate("""({ x, y }) => {
+      const handle = document.querySelector('[data-region-selection="vocals"] [data-region-selection-handle="start"]');
+      const content = handle.closest('[data-wave-content]');
+      const rect = content.getBoundingClientRect();
+      const send = (target, type, pointerId, clientX) => target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId, pointerType: 'touch', button: 0, clientX, clientY: y,
+      }));
+      send(handle, 'pointerdown', 61, x);
+      send(handle, 'pointerdown', 62, x);
+      send(handle, 'pointermove', 62, rect.left + rect.width * 0.85);
+      send(handle, 'pointermove', 61, rect.left + rect.width * 0.25);
+      send(handle, 'pointercancel', 61, rect.left + rect.width * 0.25);
+    }""", {"x": selection_bounds["x"] + selection_bounds["width"] / 2, "y": selection_bounds["y"] + selection_bounds["height"] / 2})
+    restored_selection = page.evaluate("""async () => {
+      const { getTimelineSelection } = await import('/static/js/audio-engine.js');
+      return getTimelineSelection('vocals');
+    }""")
+    assert restored_selection["startSeconds"] == pytest.approx(0.5)
+    assert restored_selection["endSeconds"] == pytest.approx(1.5)
+
+    canvas = page.locator('[data-waveform="vocals"]')
+    canvas_bounds = canvas.bounding_box()
+    assert canvas_bounds
+    page.evaluate("""({ x, y, width, height }) => {
+      const canvas = document.querySelector('[data-waveform="vocals"]');
+      const send = (type, pointerId, clientX) => canvas.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId, pointerType: 'touch', button: 0,
+        clientX, clientY: y + height - 8,
+      }));
+      send('pointerdown', 71, x + width * 0.2);
+      send('pointermove', 71, x + width * 0.7);
+      send('pointercancel', 71, x + width * 0.7);
+    }""", canvas_bounds)
+    final_state = page.evaluate("""async () => {
+      const { tracks, getTimelineSelection, getNamedMarkers, getLoopMarkers } =
+        await import('/static/js/audio-engine.js');
+      const channel = tracks.vocals.getChannelData(0);
+      return {
+        selection: getTimelineSelection('vocals'),
+        markerTime: getNamedMarkers('vocals').find(marker => marker.id === window.__gestureMarker.id).timeSeconds,
+        loop: getLoopMarkers('vocals').find(loop => loop.id === window.__gestureLoop.id),
+        sourceBuffer: tracks.vocals === window.__gestureSource.buffer,
+        sourceChannel: channel === window.__gestureSource.channel,
+        sourceSample: channel[0] === window.__gestureSource.sample,
+        dirtyCount: window.__dirtyDuringGestureTest,
+      };
+    }""")
+    assert final_state["selection"]["startSeconds"] == pytest.approx(0.5)
+    assert final_state["selection"]["endSeconds"] == pytest.approx(1.5)
+    assert final_state["markerTime"] == pytest.approx(1)
+    assert final_state["loop"]["startSeconds"] == pytest.approx(0.6, abs=1e-4)
+    assert final_state["loop"]["endSeconds"] == pytest.approx(2.5)
+    assert final_state["sourceBuffer"] and final_state["sourceChannel"] and final_state["sourceSample"]
+    assert final_state["dirtyCount"] == dirty_before_cancelled_gestures
