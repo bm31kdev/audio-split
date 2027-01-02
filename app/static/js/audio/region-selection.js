@@ -16,6 +16,7 @@ export function updateRegionSelection(name) {
   if (!buffer || !selection) {
     region.hidden = true;
     region.removeAttribute('aria-label');
+    region.removeAttribute('aria-keyshortcuts');
     const timeControls = document.querySelector(`[data-selection-time-controls="${name}"]`);
     if (timeControls) timeControls.hidden = true;
     document.querySelectorAll(`[data-region-trim="${name}"]`).forEach(button => { button.disabled = true; });
@@ -28,6 +29,7 @@ export function updateRegionSelection(name) {
   region.style.left = left;
   region.style.width = width;
   region.hidden = false;
+  region.setAttribute('aria-keyshortcuts', 'Home End');
   const startLabel = formatTimelineTick(selection.startSeconds, 0.000001);
   const endLabel = formatTimelineTick(selection.endSeconds, 0.000001);
   const durationSeconds = selection.endSeconds - selection.startSeconds;

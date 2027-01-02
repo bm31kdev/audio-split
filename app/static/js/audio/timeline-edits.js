@@ -1057,3 +1057,31 @@ export function rippleDeleteTimelineSelection(name) {
   }), true);
   return true;
 }
+
+/**
+ * Déplace le playhead au début de la sélection active d'une piste.
+ * Saute au premier second de la sélection (startSeconds) et redémarre la
+ * lecture si elle était active. Le buffer audio n'est jamais touché.
+ * @param {string} name - Nom de la piste
+ * @returns {boolean} True si le saut a été effectué, false si aucune sélection n'est active.
+ */
+export function seekToSelectionStart(name) {
+  const selection = timelineSelections.get(name);
+  if (!selection) return false;
+  seekMix(selection.startSeconds, true);
+  return true;
+}
+
+/**
+ * Déplace le playhead à la fin de la sélection active d'une piste.
+ * Saute au dernier second de la sélection (endSeconds) et redémarre la
+ * lecture si elle était active. Le buffer audio n'est jamais touché.
+ * @param {string} name - Nom de la piste
+ * @returns {boolean} True si le saut a été effectué, false si aucune sélection n'est active.
+ */
+export function seekToSelectionEnd(name) {
+  const selection = timelineSelections.get(name);
+  if (!selection) return false;
+  seekMix(selection.endSeconds, true);
+  return true;
+}

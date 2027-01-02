@@ -3,6 +3,7 @@ import {
   playing, paused, status, stemInfo, automationValue, refreshAutomation,
   playMix, seekMix, timelineDuration, setTimelineTrackZoom,
 } from '../audio-engine.js';
+import { timelineSelections } from '../audio/timeline-state.js';
 import { formatShortcut, getShortcutAction, getShortcutBindings, getShortcutVolumeTargets } from '../keyboard-shortcuts.js';
 import { getLanguage, t } from '../i18n.js';
 import { getNextTimelineZoom } from '../timeline-units.mjs';
@@ -127,12 +128,18 @@ export function createShortcutController({ state, deps }) {
       event.preventDefault();
       const now = playing && !paused && audioCtx ? Math.max(0, audioCtx.currentTime - playStartedAt) : playheadOffset;
       seekMix(now + (action === 'seekForward30' ? 30 : -30));
-    } else if (action === 'goToStart') {
+    } else if (action === 'goToStart' || action === 'goToEnd') {
       event.preventDefault();
-      seekMix(0);
-    } else if (action === 'goToEnd') {
-      event.preventDefault();
-      seekMix(timelineDuration());
+      const trackName = state.activeTrackName;
+      if (trackName && tracks[trackName]) {
+        const selection = timelineSelections.get(trackName);
+        if (selection) {
+          const target = action === 'goToStart' ? selection.startSeconds : selection.endSeconds;
+          seekMix(target, true);
+          return;
+        }
+      }
+      seekMix(action === 'goToStart' ? 0 : timelineDuration());
     }
   });
 }
