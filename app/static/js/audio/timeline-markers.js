@@ -5,6 +5,7 @@
 import { tracks, markProjectDirty } from '../audio-engine.js';
 import { createInteractionModal } from '../modal-manager.js';
 import { t } from '../i18n.js';
+import { formatTimelineTick } from '../timeline-units.mjs';
 
 const MARKER_PREFIX = 'marker-';
 const LOOP_PREFIX = 'loop-';
@@ -343,16 +344,28 @@ export function renderTrackMarkers(name) {
     leftHandle.type = 'button';
     leftHandle.className = 'timeline-loop-handle timeline-loop-handle-left';
     leftHandle.style.backgroundColor = loop.color || '#77dce8';
-    leftHandle.title = 'Loop start';
-    leftHandle.setAttribute('aria-label', 'Loop start');
+    leftHandle.title = t('timeline.loopStartHandle', { label: loop.label });
+    leftHandle.setAttribute('aria-label', leftHandle.title);
+    leftHandle.setAttribute('role', 'slider');
+    leftHandle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowDown ArrowUp Shift+ArrowLeft Shift+ArrowRight Home End');
+    leftHandle.setAttribute('aria-valuemin', '0');
+    leftHandle.setAttribute('aria-valuemax', String(Math.max(0, loop.endSeconds - 1 / buffer.sampleRate)));
+    leftHandle.setAttribute('aria-valuenow', String(loop.startSeconds));
+    leftHandle.setAttribute('aria-valuetext', t('timeline.loopBoundaryValue', { time: formatTimelineTick(loop.startSeconds, 0.001) }));
     region.append(leftHandle);
 
     const rightHandle = document.createElement('button');
     rightHandle.type = 'button';
     rightHandle.className = 'timeline-loop-handle timeline-loop-handle-right';
     rightHandle.style.backgroundColor = loop.color || '#77dce8';
-    rightHandle.title = 'Loop end';
-    rightHandle.setAttribute('aria-label', 'Loop end');
+    rightHandle.title = t('timeline.loopEndHandle', { label: loop.label });
+    rightHandle.setAttribute('aria-label', rightHandle.title);
+    rightHandle.setAttribute('role', 'slider');
+    rightHandle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowDown ArrowUp Shift+ArrowLeft Shift+ArrowRight Home End');
+    rightHandle.setAttribute('aria-valuemin', String(Math.min(buffer.duration, loop.startSeconds + 1 / buffer.sampleRate)));
+    rightHandle.setAttribute('aria-valuemax', String(buffer.duration));
+    rightHandle.setAttribute('aria-valuenow', String(loop.endSeconds));
+    rightHandle.setAttribute('aria-valuetext', t('timeline.loopBoundaryValue', { time: formatTimelineTick(loop.endSeconds, 0.001) }));
     region.append(rightHandle);
 
     bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle);
@@ -382,6 +395,12 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
     if (!current) return;
     region.style.left = `${(current.startSeconds / buffer.duration) * 100}%`;
     region.style.width = `${((current.endSeconds - current.startSeconds) / buffer.duration) * 100}%`;
+    leftHandle.setAttribute('aria-valuemax', String(Math.max(0, current.endSeconds - sample)));
+    leftHandle.setAttribute('aria-valuenow', String(current.startSeconds));
+    leftHandle.setAttribute('aria-valuetext', t('timeline.loopBoundaryValue', { time: formatTimelineTick(current.startSeconds, 0.001) }));
+    rightHandle.setAttribute('aria-valuemin', String(Math.min(buffer.duration, current.startSeconds + sample)));
+    rightHandle.setAttribute('aria-valuenow', String(current.endSeconds));
+    rightHandle.setAttribute('aria-valuetext', t('timeline.loopBoundaryValue', { time: formatTimelineTick(current.endSeconds, 0.001) }));
   };
 
   const moveTo = (clientX) => {
