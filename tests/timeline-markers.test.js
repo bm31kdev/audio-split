@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+require('./_setup-mock.js');
 
 // --- Logique sous test (copie du cœur de timeline-markers.js, testée isolément) ---
 
@@ -213,6 +216,40 @@ test('normalizeMarkersPayload handles non-array markers object gracefully', () =
     { name: 'track-a', markers: [] },
     { name: 'track-b', markers: [{ id: 'm2', label: 'B', timeSeconds: 2 }] },
   ]);
+});
+
+const actualTimelineMarkersUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-markers.js',
+));
+const actualAudioEngineUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio-engine.js',
+));
+
+test('persisted marker records reload with fresh runtime IDs and can be cleared between projects', async () => {
+  const [markers, audioEngine] = await Promise.all([
+    import(actualTimelineMarkersUrl.href),
+    import(actualAudioEngineUrl.href),
+  ]);
+  const name = 'marker-persistence-test';
+  audioEngine.tracks[name] = { duration: 10, sampleRate: 10 };
+  try {
+    const first = markers.addNamedMarker(name, 2, 'Verse');
+    const firstLoop = markers.addLoopMarker(name, 3, 5, 'Loop');
+    const persistedNamed = markers.getNamedMarkers(name).map(({ label, timeSeconds, color }) => ({ label, timeSeconds, color }));
+    const persistedLoops = markers.getLoopMarkers(name).map(({ label, startSeconds, endSeconds, active, color }) => ({ label, startSeconds, endSeconds, active, color }));
+    assert.equal(Object.hasOwn(persistedNamed[0], 'id'), false);
+    assert.equal(Object.hasOwn(persistedLoops[0], 'id'), false);
+    markers.clearAllTimelineMarkers();
+    assert.deepEqual(markers.getNamedMarkers(name), []);
+    assert.deepEqual(markers.getLoopMarkers(name), []);
+    markers.addNamedMarker(name, persistedNamed[0].timeSeconds, persistedNamed[0].label, persistedNamed[0].color);
+    markers.addLoopMarker(name, persistedLoops[0].startSeconds, persistedLoops[0].endSeconds, persistedLoops[0].label, persistedLoops[0].color, persistedLoops[0].active);
+    assert.notEqual(markers.getNamedMarkers(name)[0].id, first.id);
+    assert.notEqual(markers.getLoopMarkers(name)[0].id, firstLoop.id);
+  } finally {
+    markers.clearAllTimelineMarkers();
+    delete audioEngine.tracks[name];
+  }
 });
 
 

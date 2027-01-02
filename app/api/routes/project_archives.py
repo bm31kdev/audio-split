@@ -28,6 +28,7 @@ from ...services.project_store import (
     folder_path, is_direct_storage_path, project_path, read_folder_manifest, require_direct_storage_path,
     safe_id, validate_project_manifest, write_json_atomic,
 )
+from ...services.project_validation import PROJECT_SCHEMA_VERSION
 from ...services.runtime import measure_tree_bytes, serialized_cache_operation
 from ...services.project_files import (
     LIBRARY_LIMIT_MESSAGE, STEM_FILES, project_audio, publish_project,
@@ -183,8 +184,7 @@ async def import_folder_archive(file: UploadFile = File(...)):
                         metadata = json.loads(archive.read(manifest_entry).decode("utf-8"))
                         if not isinstance(metadata, dict):
                             raise ValueError("Project manifest root must be an object")
-                        metadata.pop("markers", None)
-                        validate_project_manifest(metadata, Path(old_project_id), archived_folder_id)
+                        metadata = validate_project_manifest(metadata, Path(old_project_id), archived_folder_id)
                     except HTTPException as exc:
                         raise HTTPException(400, "A project manifest in the folder archive is invalid.") from exc
                     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
@@ -240,7 +240,7 @@ async def import_folder_archive(file: UploadFile = File(...)):
                             copied_bytes += copied
                             if copied_bytes > unpacked_bytes:
                                 raise HTTPException(400, "Folder archive data did not match its declared size.")
-                        validate_project_manifest(metadata, project_destination, folder_id)
+                        metadata = validate_project_manifest(metadata, project_destination, folder_id)
                         write_json_atomic(project_staging / "project.json", metadata, keep_backup=False)
                         try:
                             # promote_staged_project vérifie que la destination
@@ -309,8 +309,7 @@ async def import_project_archive(folder_id: str, file: UploadFile = File(...)):
                     metadata = json.loads(archive.read(manifest_info).decode("utf-8"))
                     if not isinstance(metadata, dict):
                         raise ValueError("Manifest root must be a JSON object")
-                    metadata.pop("markers", None)
-                    validate_project_manifest(metadata, Path(str(metadata.get("id", ""))), metadata.get("folderId"))
+                    metadata = validate_project_manifest(metadata, Path(str(metadata.get("id", ""))), metadata.get("folderId"))
                 except HTTPException as exc:
                     raise HTTPException(400, "Project archive manifest is invalid.") from exc
                 except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
@@ -330,12 +329,12 @@ async def import_project_archive(folder_id: str, file: UploadFile = File(...)):
 
                 metadata["id"] = project_id
                 metadata["folderId"] = folder_id
-                metadata["schemaVersion"] = 1
+                metadata["schemaVersion"] = PROJECT_SCHEMA_VERSION
                 metadata["name"], renamed = unique_project_name(metadata["name"], projects_dir)
                 now = datetime.now(timezone.utc).isoformat()
                 metadata["createdAt"] = now
                 metadata["updatedAt"] = now
-                validate_project_manifest(metadata, Path(project_id), folder_id)
+                metadata = validate_project_manifest(metadata, Path(project_id), folder_id)
 
                 free_bytes = shutil.disk_usage(parent).free
                 unpacked_bytes = sum(entry.file_size for entry in entries)

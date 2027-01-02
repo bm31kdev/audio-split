@@ -192,7 +192,7 @@ function finishRegionSelectionDrag(event, canvas, commitClick) {
   if (drag.moved) moveRegionSelectionDrag(event, canvas);
   regionSelectionDragState = null;
   try { canvas.releasePointerCapture(event.pointerId); } catch {}
-  if (drag.moved && commitClick) markProjectDirty({ persist: false });
+  if (drag.moved && commitClick) markProjectDirty();
   if (!drag.moved && commitClick) selectAutomationPoint(event, canvas);
 }
 function bindRegionSelectionHandles() {
@@ -219,6 +219,7 @@ function bindRegionSelectionHandles() {
         1 / buffer.sampleRate,
       );
       setTimelineSelection(name, next.startSeconds, next.endSeconds);
+      markProjectDirty();
     });
     input.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -249,6 +250,7 @@ function bindRegionSelectionHandles() {
         1 / buffer.sampleRate,
       );
       setTimelineSelection(name, next.startSeconds, next.endSeconds);
+      markProjectDirty();
     });
   });
   document.querySelectorAll('[data-region-selection-handle]').forEach(handle => {
@@ -299,7 +301,7 @@ function bindRegionSelectionHandles() {
       if (previousSelection && currentSelection
         && (previousSelection.startSeconds !== currentSelection.startSeconds
           || previousSelection.endSeconds !== currentSelection.endSeconds)) {
-        markProjectDirty({ persist: false });
+        markProjectDirty();
       }
     };
     handle.addEventListener('pointerup', finishDrag);
@@ -325,6 +327,7 @@ function bindRegionSelectionHandles() {
         1 / buffer.sampleRate,
       );
       setTimelineSelection(name, next.startSeconds, next.endSeconds);
+      markProjectDirty();
     });
   });
 }
@@ -378,6 +381,7 @@ export function bindAutomation() {
     button.addEventListener('click', () => {
       const name = button.dataset.selectionAll;
       if (!selectEntireTimeline(name)) return;
+      markProjectDirty();
       status(t('timeline.selectAllAnnounced', { track: t(stemInfo[name].titleKey) }));
     });
   });
@@ -390,6 +394,7 @@ export function bindAutomation() {
         return;
       }
       clearTimelineSelection(name);
+      markProjectDirty();
       status(t('timeline.selectionClearedAnnounced', { track: t(stemInfo[name].titleKey) }));
     });
   });
@@ -397,6 +402,7 @@ export function bindAutomation() {
     button.addEventListener('click', () => {
       const { synced, skipped } = synchronizeTimelineSelection(button.dataset.selectionSync);
       if (!synced && !skipped) return;
+      if (synced) markProjectDirty();
       status(t('timeline.selectionSyncDone', { synced, skipped }));
     });
   });

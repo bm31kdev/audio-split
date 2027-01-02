@@ -181,6 +181,7 @@ def read_project_manifest(directory: Path, *, expected_id: str | None = None, re
         directory / "project.json", recover=recover,
         validate=lambda payload: validate_project_manifest(payload, project_id, directory.parent.parent.name),
     )
+    manifest = validate_project_manifest(manifest, project_id, directory.parent.parent.name)
     # Old Fast/Studio projects keep loading while the app uses canonical IDs internally.
     manifest["engine"] = normalize_engine(manifest["engine"])
     return manifest

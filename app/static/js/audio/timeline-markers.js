@@ -2,7 +2,7 @@
 //
 // Marqueur nommé : { id, label, timeSeconds, color? }
 // Marqueur de boucle : { id, label, startSeconds, endSeconds, active, color? }
-import { tracks } from '../audio-engine.js';
+import { tracks, markProjectDirty } from '../audio-engine.js';
 import { createInteractionModal } from '../modal-manager.js';
 import { t } from '../i18n.js';
 
@@ -189,6 +189,12 @@ export function setLoopActive(name, id, active) {
 export function clearMarkersForTrack(name) {
   timelineNamedMarkers.delete(name);
   timelineLoopMarkers.delete(name);
+}
+
+export function clearAllTimelineMarkers() {
+  timelineNamedMarkers.clear();
+  timelineLoopMarkers.clear();
+  document.querySelectorAll('[data-timeline-markers]').forEach(layer => layer.remove());
 }
 
 /**
@@ -397,13 +403,15 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
     updateRegionGeometry();
   };
 
-  let dragState = null; // { side: 'left'|'right', handle: HTMLElement, pointerId: number }
+  let dragState = null; // { side: 'left'|'right', handle: HTMLElement, pointerId: number, startSeconds: number, endSeconds: number }
 
   const startDrag = (event, side) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    dragState = { side, handle: event.currentTarget, pointerId: event.pointerId };
+    dragState = { side, handle: event.currentTarget, pointerId: event.pointerId,
+      startSeconds: timelineLoopMarkers.get(name)?.get(loop.id)?.startSeconds,
+      endSeconds: timelineLoopMarkers.get(name)?.get(loop.id)?.endSeconds };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {}
@@ -416,10 +424,13 @@ function bindLoopHandleDrag(name, loop, region, leftHandle, rightHandle) {
 
   const endDrag = (event) => {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const initial = dragState;
+    const current = timelineLoopMarkers.get(name)?.get(loop.id);
     try {
       dragState.handle.releasePointerCapture(event.pointerId);
     } catch {}
     dragState = null;
+    if (current && (initial.startSeconds !== current.startSeconds || initial.endSeconds !== current.endSeconds)) markProjectDirty();
   };
 
   leftHandle.addEventListener('pointerdown', event => startDrag(event, 'left'));
@@ -452,13 +463,13 @@ function bindMarkerDrag(name, marker, control) {
 
   const pxPerSecond = 100 / buffer.duration;
 
-  let dragState = null; // { markerId: string, pointerId: number }
+  let dragState = null; // { markerId: string, pointerId: number, initialTime: number }
 
   const startDrag = (event) => {
     if (event.button !== 0) return;
     event.stopPropagation();
     control.focus({ preventScroll: true });
-    dragState = { markerId: marker.id, pointerId: event.pointerId };
+    dragState = { markerId: marker.id, pointerId: event.pointerId, initialTime: marker.timeSeconds };
     try {
       control.setPointerCapture(event.pointerId);
     } catch {}
@@ -477,10 +488,13 @@ function bindMarkerDrag(name, marker, control) {
 
   const endDrag = (event) => {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const initialTime = dragState.initialTime;
+    const current = timelineNamedMarkers.get(name)?.get(marker.id);
     try {
       control.releasePointerCapture(event.pointerId);
     } catch {}
     dragState = null;
+    if (current && initialTime !== current.timeSeconds) markProjectDirty();
   };
 
   control.addEventListener('pointerdown', startDrag);
@@ -518,6 +532,7 @@ export function bindMarkerInteractions(name, onMarkerClick, onLoopClick) {
         event.preventDefault();
         event.stopPropagation();
         removeNamedMarker(name, id);
+        markProjectDirty();
         renderTrackMarkers(name);
         // Restaurer le focus sur le bouton « Tout » de la piste après suppression
         const allBtn = document.querySelector(`[data-selection-all="${name}"]`);
@@ -537,6 +552,7 @@ export function bindMarkerInteractions(name, onMarkerClick, onLoopClick) {
         if (newLabel !== null) {
           const updated = updateNamedMarker(name, id, { label: newLabel });
           if (updated) {
+            markProjectDirty();
             // Mise à jour visuelle immédiate sans re-rendu complet (perdrait le focus)
             const ctrl = document.querySelector(`[data-marker-id="${id}"]`);
             if (ctrl) {

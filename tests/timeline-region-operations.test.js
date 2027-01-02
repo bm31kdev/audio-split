@@ -24,6 +24,9 @@ const timelineCutsUrl = pathToFileURL(path.join(
 const timelineStateUrl = pathToFileURL(path.join(
   __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-state.js',
 ));
+const timelineMarkersUrl = pathToFileURL(path.join(
+  __dirname, '..', 'app', 'static', 'js', 'audio', 'timeline-markers.js',
+));
 
 class TestAudioBuffer {
   constructor(channels, length, sampleRate) {
@@ -199,7 +202,7 @@ test('item 41: trim selection is undoable and redoable without changing source s
   try {
     assert.equal(modules.edits.trimTimelineSelection('vocals', 1, 1), true);
     assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 3, endSeconds: 7 });
-    assert.equal(transaction.nonPersistentEvents, 1);
+    assert.equal(transaction.nonPersistentEvents, 0);
     assert.equal(await transaction.history.undo(), true);
     assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 2, endSeconds: 8 });
     assert.equal(await transaction.history.redo(), true);
@@ -296,12 +299,14 @@ test('item 42: split, fade, and moved selection each undo and redo in sequence',
     assert.equal(await transaction.history.undo(), true);
 
     const selectionEventsBeforeDrag = transaction.dirtyEvents;
+    const nonPersistentBeforeDrag = transaction.nonPersistentEvents;
     transaction.history.beginInteraction('selection-drag');
     modules.edits.setTimelineSelection('vocals', 1, 9);
     modules.edits.setTimelineSelection('vocals', 2, 8);
-    modules.audioEngine.markProjectDirty({ persist: false });
+    modules.audioEngine.markProjectDirty();
     transaction.history.endInteraction('selection-drag');
     assert.equal(transaction.dirtyEvents, selectionEventsBeforeDrag + 1);
+    assert.equal(transaction.nonPersistentEvents, nonPersistentBeforeDrag);
     assert.equal(await transaction.history.undo(), true);
     assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 0, endSeconds: 10 });
     assert.equal(await transaction.history.redo(), true);
@@ -315,8 +320,18 @@ test('item 42: split, fade, and moved selection each undo and redo in sequence',
     ));
     const { savePayload } = await import(trackStateUrl.href);
     const projectPayload = savePayload();
-    assert.equal(Object.hasOwn(projectPayload, 'timelineSelections'), false);
+    assert.deepEqual(projectPayload.timelineSelections, { vocals: { startSeconds: 0, endSeconds: 10 } });
     assert.equal(Object.hasOwn(projectPayload, 'timelineSplits'), false);
+
+    const markers = await import(timelineMarkersUrl.href);
+    markers.addNamedMarker('vocals', 2, 'Verse');
+    markers.addLoopMarker('vocals', 3, 5, 'Loop');
+    const timelinePayload = savePayload();
+    assert.deepEqual(timelinePayload.namedMarkers.vocals, [{ label: 'Verse', timeSeconds: 2, color: '' }]);
+    assert.deepEqual(timelinePayload.loopMarkers.vocals, [{ label: 'Loop', startSeconds: 3, endSeconds: 5, active: true, color: '' }]);
+    assert.equal(Object.hasOwn(timelinePayload.namedMarkers.vocals[0], 'id'), false);
+    assert.equal(Object.hasOwn(timelinePayload.loopMarkers.vocals[0], 'id'), false);
+    markers.clearAllTimelineMarkers();
     assert.deepEqual(source.getChannelData(0), originalSamples);
   } finally {
     transaction.restoreDispatch();
@@ -379,6 +394,30 @@ test('item 44: normalizeTimelineFades preserves region/cause/seconds structure',
   assert.equal(fades[0].fadeCurve, 'equal-power'); // défaut appliqué
   assert.equal(fades[1].fadeCurve, 'equal-power');
   assert.deepEqual(fades.map((f) => f.regionId), ['region-a', 'region-a']);
+});
+
+test('item 44: restored selection, silence and fades are clamped to decoded stem duration', async () => {
+  const modules = await loadTimelineModules();
+  const source = setupTrack(modules, 'vocals', 4);
+  modules.edits.restoreTimelineSelections({ vocals: { startSeconds: -2, endSeconds: 8 } });
+  modules.edits.restoreTimelineSilenceRanges({ vocals: [
+    { startSeconds: -1, endSeconds: 2 }, { startSeconds: 3, endSeconds: 8 },
+  ] });
+  modules.edits.restoreTimelineFades({ vocals: [
+    { regionId: 'region-a', startSeconds: -1, endSeconds: 8, channel: 0, fadeInSeconds: 4, fadeOutSeconds: 4 },
+    { regionId: 'bad-region', startSeconds: 1, endSeconds: 2, channel: 9, fadeInSeconds: 0.1, fadeOutSeconds: 0 },
+  ] });
+  assert.deepEqual(modules.edits.getTimelineSelection('vocals'), { startSeconds: 0, endSeconds: 4 });
+  assert.deepEqual(modules.edits.getTimelineSilenceRanges().vocals, [
+    { startSeconds: 0, endSeconds: 2 }, { startSeconds: 3, endSeconds: 4 },
+  ]);
+  const fades = modules.edits.getTimelineFades().vocals;
+  assert.equal(fades.length, 1);
+  assert.equal(fades[0].startSeconds, 0);
+  assert.equal(fades[0].endSeconds, 4);
+  assert.equal(fades[0].fadeInSeconds + fades[0].fadeOutSeconds, 4);
+  assert.deepEqual(source.getChannelData(0), new Float32Array(source.length).fill(0.5));
+  resetTimelineFixture(modules);
 });
 
 test('item 44: splitTimelineRegion creates two non-empty adjacent segments', async () => {

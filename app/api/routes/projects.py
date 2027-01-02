@@ -22,6 +22,7 @@ from ...services.project_store import (
     validate_project_state, validate_mix_transform,
     strip_transient_automation_fields, write_json_atomic,
 )
+from ...services.project_validation import PROJECT_SCHEMA_VERSION, normalize_project_timeline_state
 from ...services.project_files import (
     LIBRARY_LIMIT_MESSAGE, MISSING_AUDIO_MESSAGE, STEM_FILES, copy_project_audio,
     project_audio, publish_project, read_project_metadata, replace_project_directory, staged_project,
@@ -115,7 +116,7 @@ async def delete_folder(folder_id: str, payload: dict):
 @router.post("/api/library/folders/{folder_id}/projects")
 @serialized_cache_operation
 async def save_project(folder_id: str, payload: dict):
-    payload = strip_transient_automation_fields(payload)
+    payload = normalize_project_timeline_state(strip_transient_automation_fields(payload))
     parent = folder_path(folder_id)
     job_id = str(payload.get("jobId", ""))
     artifacts = job_registry.get_job_artifacts(job_id)
@@ -155,7 +156,7 @@ async def save_project(folder_id: str, payload: dict):
         with staged_project(destination, "save") as staging:
             await run_in_threadpool(copy_project_audio, source, stem_paths, staging)
             now = datetime.now(timezone.utc).isoformat()
-            metadata = {"schemaVersion": 1, "id": project_id, "folderId": folder_id, "name": title, "sourceName": source_name, "mode": mode, "engine": engine, "stems": available, "settings": payload.get("settings", {}), "automation": payload.get("automation", {}), "effects": payload.get("effects", {}), "smoothing": payload.get("smoothing", {}), "timelineFades": payload.get("timelineFades", {}), "timelineSilenceRanges": payload.get("timelineSilenceRanges", {}), "trackOrder": payload.get("trackOrder"), "trackVisibility": payload.get("trackVisibility"), "transform": transform, "createdAt": now, "updatedAt": now}
+            metadata = {"schemaVersion": PROJECT_SCHEMA_VERSION, "id": project_id, "folderId": folder_id, "name": title, "sourceName": source_name, "mode": mode, "engine": engine, "stems": available, "settings": payload.get("settings", {}), "automation": payload.get("automation", {}), "effects": payload.get("effects", {}), "smoothing": payload.get("smoothing", {}), "timelineSelections": payload["timelineSelections"], "namedMarkers": payload["namedMarkers"], "loopMarkers": payload["loopMarkers"], "timelineFades": payload["timelineFades"], "timelineSilenceRanges": payload["timelineSilenceRanges"], "trackOrder": payload.get("trackOrder"), "trackVisibility": payload.get("trackVisibility"), "transform": transform, "createdAt": now, "updatedAt": now}
             await run_in_threadpool(publish_project, staging, destination, metadata)
     except OSError as exc:
         raise StudioError(classify_exception(exc), technical="Could not save the local project.") from exc
@@ -266,11 +267,18 @@ async def update_project(project_id: str, payload: dict):
         "smoothing": payload.get("smoothing", metadata.get("smoothing", {})),
         "timelineFades": payload.get("timelineFades", metadata.get("timelineFades", {})),
         "timelineSilenceRanges": payload.get("timelineSilenceRanges", metadata.get("timelineSilenceRanges", {})),
+        "timelineSelections": payload.get("timelineSelections", metadata.get("timelineSelections", {})),
+        "namedMarkers": payload.get("namedMarkers", metadata.get("namedMarkers", {})),
+        "loopMarkers": payload.get("loopMarkers", metadata.get("loopMarkers", {})),
         "trackOrder": payload.get("trackOrder", metadata.get("trackOrder")),
         "trackVisibility": payload.get("trackVisibility", metadata.get("trackVisibility")),
         "transform": validate_mix_transform(payload.get("transform", metadata.get("transform", {}))),
     }
-    validate_project_state({key: state[key] for key in ("settings", "effects", "automation", "smoothing", "timelineSilenceRanges", "timelineFades")})
+    state = normalize_project_timeline_state(state)
+    validate_project_state({key: state[key] for key in (
+        "settings", "effects", "automation", "smoothing", "timelineSelections",
+        "namedMarkers", "loopMarkers", "timelineSilenceRanges", "timelineFades",
+    )})
     updated_at = datetime.now(timezone.utc).isoformat()
     if replacement:
         replacement_stems, available = replacement
@@ -287,7 +295,7 @@ async def update_project(project_id: str, payload: dict):
         replacement_metadata = {
             **metadata, "name": name, "stems": available,
             "engine": normalize_engine(replacement_engine),
-            **state, "schemaVersion": 1, "updatedAt": updated_at,
+            **state, "schemaVersion": PROJECT_SCHEMA_VERSION, "updatedAt": updated_at,
         }
         try:
             with staged_project(path, "update") as staging:
@@ -301,7 +309,7 @@ async def update_project(project_id: str, payload: dict):
     else:
         metadata["name"] = name
         metadata.update(state)
-        metadata["schemaVersion"] = 1
+        metadata["schemaVersion"] = PROJECT_SCHEMA_VERSION
         metadata["updatedAt"] = updated_at
         write_json_atomic(path / "project.json", metadata)
     return metadata

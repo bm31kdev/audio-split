@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from app.api.routes import projects as project_routes, separation as separation_routes
 from app.errors import StudioError
 from app.services.project_store import validate_project_state
+from app.services.project_validation import migrate_project_manifest, normalize_project_timeline_state
 
 
 def project_directory(storage, project):
@@ -76,6 +77,145 @@ def test_project_state_validates_region_fades_per_audio_channel():
         validate_project_state({"timelineSilenceRanges": {
             "unexpected-track": [{"startSeconds": 0, "endSeconds": 1}],
         }})
+
+
+def test_project_timeline_schema_migrates_v1_and_omits_runtime_marker_ids():
+    legacy = {
+        "schemaVersion": 1,
+        "markers": [{"time": 1, "label": "legacy shape"}],
+        "timelineSilenceRanges": {"vocals": [{"startSeconds": 0.1, "endSeconds": 0.2}]},
+        "namedMarkers": {"vocals": [{"id": "marker-18", "timeSeconds": 0.12, "label": "Verse", "color": ""}]},
+    }
+    migrated = migrate_project_manifest(legacy)
+    assert migrated["schemaVersion"] == 2
+    assert "markers" not in migrated
+    assert migrated["timelineSelections"] == {}
+    assert migrated["loopMarkers"] == {}
+    assert migrated["timelineSilenceRanges"] == legacy["timelineSilenceRanges"]
+    assert migrated["namedMarkers"]["vocals"] == [{"timeSeconds": 0.12, "label": "Verse", "color": ""}]
+    assert legacy["schemaVersion"] == 1 and "markers" in legacy
+
+
+def test_project_timeline_normalization_keeps_valid_entries_and_drops_bad_tracks_or_records():
+    normalized = normalize_project_timeline_state({
+        "timelineSelections": {
+            "vocals": {"startSeconds": 1, "endSeconds": 3},
+            "unknown": {"startSeconds": 0, "endSeconds": 1},
+            "bass": {"startSeconds": 2, "endSeconds": 1},
+        },
+        "namedMarkers": {"vocals": [
+            {"id": "temporary", "timeSeconds": 1, "label": "Verse"},
+            {"timeSeconds": float("nan"), "label": "Bad"},
+        ], "unknown": [{"timeSeconds": 1, "label": "Bad track"}]},
+        "timelineSilenceRanges": {"vocals": [
+            {"startSeconds": 1, "endSeconds": 2},
+            {"startSeconds": 1.5, "endSeconds": 3},
+            {"startSeconds": "bad", "endSeconds": 4},
+        ]},
+        "timelineFades": {"vocals": [
+            {"regionId": "region-a", "startSeconds": 0, "endSeconds": 4, "channel": 0, "fadeInSeconds": 1, "fadeOutSeconds": 0, "fadeCurve": "linear"},
+            {"regionId": "region-a", "startSeconds": 0, "endSeconds": 4, "channel": 0, "fadeInSeconds": 1, "fadeOutSeconds": 0, "fadeCurve": "linear"},
+        ]},
+    })
+    assert normalized["timelineSelections"] == {"vocals": {"startSeconds": 1, "endSeconds": 3}}
+    assert normalized["namedMarkers"]["vocals"] == [{"timeSeconds": 1, "label": "Verse", "color": ""}]
+    assert normalized["timelineSilenceRanges"]["vocals"] == [{"startSeconds": 1, "endSeconds": 3}]
+    assert normalized["timelineFades"] == {}
+
+
+def test_project_timeline_schema_rejects_unknown_future_versions():
+    with pytest.raises(HTTPException):
+        migrate_project_manifest({"schemaVersion": 3})
+    assert migrate_project_manifest({"timelineSelections": {}})["schemaVersion"] == 2
+
+
+def test_timeline_metadata_round_trips_create_update_archive_import(client, upload_audio, storage, wav_bytes):
+    folder = client.post("/api/library/folders", json={"name": "Timeline round trip"}).json()
+    separated = upload_audio(filename="timeline-round-trip.wav")
+    assert separated.status_code == 200, separated.text
+    job = separated.json()
+    create_payload = {
+        "jobId": job["jobId"], "name": "Timeline project", "sourceName": "timeline-round-trip.wav",
+        "mode": "simple", "engine": "mdx",
+        "timelineSelections": {"vocals": {"startSeconds": 0.01, "endSeconds": 0.08}},
+        "namedMarkers": {"vocals": [{"id": "runtime-marker-id", "timeSeconds": 0.03, "label": "Verse"}]},
+        "loopMarkers": {"vocals": [{"id": "runtime-loop-id", "startSeconds": 0.02, "endSeconds": 0.07, "label": "Loop", "active": True}]},
+        "timelineFades": {"vocals": [{
+            "regionId": "vocal-region", "startSeconds": 0, "endSeconds": 0.1, "channel": 0,
+            "fadeInSeconds": 0.02, "fadeOutSeconds": 0, "fadeCurve": "linear",
+        }]},
+    }
+    created = client.post(f"/api/library/folders/{folder['id']}/projects", json=create_payload)
+    assert created.status_code == 200, created.text
+    project_id = created.json()["id"]
+    endpoint = f"/api/library/projects/{project_id}"
+    saved = client.get(endpoint).json()
+    assert saved["schemaVersion"] == 2
+    assert saved["timelineSelections"] == create_payload["timelineSelections"]
+    assert saved["namedMarkers"]["vocals"] == [{"timeSeconds": 0.03, "label": "Verse", "color": ""}]
+    assert saved["loopMarkers"]["vocals"] == [{
+        "startSeconds": 0.02, "endSeconds": 0.07, "label": "Loop", "color": "", "active": True,
+    }]
+    assert "id" not in saved["namedMarkers"]["vocals"][0]
+    assert "id" not in saved["loopMarkers"]["vocals"][0]
+    duplicate = client.post(endpoint + "/duplicate", json={"name": "Timeline project copy"})
+    assert duplicate.status_code == 200, duplicate.text
+    copied = client.get(f"/api/library/projects/{duplicate.json()['id']}").json()
+    assert copied["timelineSelections"] == saved["timelineSelections"]
+    assert copied["namedMarkers"] == saved["namedMarkers"]
+    assert copied["loopMarkers"] == saved["loopMarkers"]
+
+    updated = client.put(endpoint, json={
+        "name": "Timeline project updated",
+        "timelineSelections": {"vocals": {"startSeconds": 0.02, "endSeconds": 0.09}, "unknown": {"startSeconds": 0, "endSeconds": 1}},
+        "namedMarkers": {"vocals": [
+            {"id": "fresh-runtime-id", "timeSeconds": 0.04, "label": "Chorus"},
+            {"timeSeconds": "invalid", "label": "Drop this only"},
+        ]},
+    })
+    assert updated.status_code == 200, updated.text
+    archive = client.get(endpoint + "/archive")
+    assert archive.status_code == 200, archive.text
+    imported = client.post(
+        f"/api/library/folders/{folder['id']}/projects/import",
+        files={"file": ("timeline-project.zip", archive.content, "application/zip")},
+    )
+    assert imported.status_code == 200, imported.text
+    restored = client.get(f"/api/library/projects/{imported.json()['id']}")
+    assert restored.status_code == 200, restored.text
+    restored_project = restored.json()
+    assert restored_project["schemaVersion"] == 2
+    assert restored_project["timelineSelections"] == {"vocals": {"startSeconds": 0.02, "endSeconds": 0.09}}
+    assert restored_project["namedMarkers"]["vocals"] == [{"timeSeconds": 0.04, "label": "Chorus", "color": ""}]
+    assert restored_project["loopMarkers"] == saved["loopMarkers"]
+    assert restored_project["timelineFades"] == saved["timelineFades"]
+    assert client.get(restored_project["audio"]["vocals"]).content == wav_bytes
+    assert client.get(restored_project["audio"]["accompaniment"]).content == wav_bytes
+    assert (project_directory(storage, {"folderId": folder["id"], "id": project_id}) / "source.wav").read_bytes() == wav_bytes
+
+
+def test_v1_project_read_is_normalized_without_rewriting_manifest(client, storage, saved_project, wav_bytes):
+    path = project_directory(storage, saved_project) / "project.json"
+    original = json.loads(path.read_text(encoding="utf-8"))
+    original["schemaVersion"] = 1
+    original["markers"] = [{"legacy": True}]
+    path.write_text(json.dumps(original), encoding="utf-8")
+    source_before = (path.parent / "source.wav").read_bytes()
+
+    response = client.get(f"/api/library/projects/{saved_project['id']}")
+    assert response.status_code == 200, response.text
+    assert response.json()["schemaVersion"] == 2
+    assert response.json()["timelineSelections"] == {}
+    assert "markers" not in response.json()
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert on_disk["schemaVersion"] == 1 and on_disk["markers"] == [{"legacy": True}]
+    assert (path.parent / "source.wav").read_bytes() == source_before == wav_bytes
+
+    saved = client.put(f"/api/library/projects/{saved_project['id']}", json={"name": "Migrated on save"})
+    assert saved.status_code == 200, saved.text
+    persisted = json.loads(path.read_text(encoding="utf-8"))
+    assert persisted["schemaVersion"] == 2 and "markers" not in persisted
+    assert (path.parent / "source.wav").read_bytes() == source_before
 
 
 def test_six_stem_project_saves_loads_and_exports_archive(client, upload_audio, monkeypatch, wav_bytes, fake_audio_tools):

@@ -129,12 +129,53 @@ export function getTimelineFades() {
   ]));
 }
 
+function normalizeRestoredFades(fades, buffer) {
+  if (!Array.isArray(fades) || !buffer?.duration) return [];
+  const candidates = [];
+  const boundsByRegion = new Map();
+  const channels = new Set();
+  const invalidRegions = new Set();
+  for (const fade of fades.slice(0, 10_000)) {
+    if (!fade || typeof fade !== 'object') continue;
+    const { regionId, channel } = fade;
+    const values = [fade.startSeconds, fade.endSeconds, fade.fadeInSeconds, fade.fadeOutSeconds];
+    if (typeof regionId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(regionId)
+        || !Number.isInteger(channel) || channel < 0 || channel >= buffer.numberOfChannels
+        || values.some(value => !Number.isFinite(value))) continue;
+    const startSeconds = Math.max(0, Math.min(buffer.duration, fade.startSeconds));
+    const endSeconds = Math.max(0, Math.min(buffer.duration, fade.endSeconds));
+    const regionDuration = endSeconds - startSeconds;
+    if (regionDuration <= 0) continue;
+    let fadeInSeconds = Math.max(0, fade.fadeInSeconds);
+    let fadeOutSeconds = Math.max(0, fade.fadeOutSeconds);
+    const total = fadeInSeconds + fadeOutSeconds;
+    if (!total) continue;
+    if (total > regionDuration) {
+      const ratio = regionDuration / total;
+      fadeInSeconds *= ratio;
+      fadeOutSeconds *= ratio;
+    }
+    const previousBounds = boundsByRegion.get(regionId);
+    const channelKey = `${regionId}:${channel}`;
+    if ((previousBounds && (previousBounds.startSeconds !== startSeconds || previousBounds.endSeconds !== endSeconds))
+        || channels.has(channelKey)) {
+      invalidRegions.add(regionId);
+      continue;
+    }
+    boundsByRegion.set(regionId, { startSeconds, endSeconds });
+    channels.add(channelKey);
+    candidates.push({
+      regionId, startSeconds, endSeconds, channel, fadeInSeconds, fadeOutSeconds,
+      fadeCurve: FADE_CURVES.includes(fade.fadeCurve) ? fade.fadeCurve : 'equal-power',
+    });
+  }
+  return normalizeTimelineFades(candidates.filter(fade => !invalidRegions.has(fade.regionId)), buffer.duration, buffer.numberOfChannels);
+}
+
 export function restoreTimelineFades(payload = {}) {
   timelineFades.clear();
   for (const [name, buffer] of Object.entries(tracks)) {
-    const fades = payload?.[name];
-    if (!Array.isArray(fades)) continue;
-    const normalized = normalizeTimelineFades(fades, buffer.duration, buffer.numberOfChannels);
+    const normalized = normalizeRestoredFades(payload?.[name], buffer);
     if (normalized.length) timelineFades.set(name, normalized);
   }
   Object.keys(tracks).forEach(name => renderTimelineFadeHandles(name));
@@ -1023,7 +1064,7 @@ export function trimTimelineSelection(name, leftTrimSeconds = 0, rightTrimSecond
   updateRegionSelection(name);
   renderTimelineFadeHandles(name);
   renderRegionVisuals(name);
-  markProjectDirty({ persist: false });
+  markProjectDirty();
   status(t('timeline.trimRegionDone', {
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
     start: formatTimelineTick(trimmed.startSeconds, 0.000001),
@@ -1071,7 +1112,7 @@ export function rippleDeleteTimelineSelection(name) {
     renderTimelineFadeHandles(trackName);
     renderRegionVisuals(trackName);
   }
-  markProjectDirty({ persist: false });
+  markProjectDirty();
   status(t('timeline.rippleDeleteDone', {
     track: t(stemInfo[name]?.titleKey || 'stem.accompaniment'),
     delta: formatTimelineTick(deletedDuration, 0.000001),

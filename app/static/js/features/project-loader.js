@@ -3,6 +3,7 @@ import {
   effectDefaults, ensureAudioContext, getAudioContext, stemInfo, status,
   setTransportState, setPlaybackLabel, apiJson, drawWaveform, refreshAutomation,
   autosaveNotice, setTimelineBaseBuffer, restoreTimelineFades, restoreTimelineSilenceRanges, restoreTimelineOffsets, clearAllPyramids,
+  restoreTimelineSelections,
   addNamedMarker, addLoopMarker, setLoopActive, seekToMarker, seekToLoopStart,
 } from '../audio-engine.js';
 import { setTrackVisibility, trackVisibility, isTrackVisible, updateShowAllTracksButton, reorderTracks } from '../track-state.js';
@@ -10,7 +11,7 @@ import { getLanguage, t } from '../i18n.js';
 import { reportBrowserError, StudioUiError, userFacingError } from '../ui-errors.js';
 import { setSmoothingOptions } from './smoothing-state.js';
 import { setMonoMode, clearMonoBufferCache } from '../audio/mono-mode.js';
-import { normalizeMarkersPayload, renderTrackMarkers, bindMarkerInteractions } from '../audio/timeline-markers.js';
+import { clearAllTimelineMarkers, normalizeMarkersPayload, renderTrackMarkers, bindMarkerInteractions } from '../audio/timeline-markers.js';
 
 export function createProjectLoader({ state, deps }) {
   const {
@@ -48,7 +49,9 @@ export function createProjectLoader({ state, deps }) {
       const largestDownloadBytes = Math.max(0, ...Object.values(project.stemFileBytes || {}).map(value => Number(value || 0)));
       if (decodedStemBytes + largestDownloadBytes > MAX_DECODED_STEM_BYTES) throw new StudioUiError('memory', t('status.decodeMemoryLimit'));
       ensureAudioContext();
+      clearAllTimelineMarkers();
       clearMixerForReplacement();
+      restoreTimelineSelections({});
       clearAllPyramids();
       clearMonoBufferCache();
       setSmoothingOptions(project.smoothing || {});
@@ -122,12 +125,25 @@ export function createProjectLoader({ state, deps }) {
       }
       restoreTimelineSilenceRanges(project.timelineSilenceRanges || {});
       restoreTimelineFades(project.timelineFades || {});
+      restoreTimelineSelections(project.timelineSelections || {});
       restoreTimelineOffsets(project.timelineOffsets || {});
       normalizeMarkersPayload(project.namedMarkers).forEach(({ name, markers }) => {
-        markers.forEach(m => addNamedMarker(name, m.timeSeconds, m.label, m.color));
+        const buffer = tracks[name];
+        if (!buffer) return;
+        markers.forEach(m => {
+          if (!Number.isFinite(m?.timeSeconds)) return;
+          addNamedMarker(name, Math.max(0, Math.min(buffer.duration, m.timeSeconds)), m.label, m.color);
+        });
       });
       normalizeMarkersPayload(project.loopMarkers).forEach(({ name, markers }) => {
-        markers.forEach(l => addLoopMarker(name, l.startSeconds, l.endSeconds, l.label, l.color, l.active !== false));
+        const buffer = tracks[name];
+        if (!buffer) return;
+        markers.forEach(l => {
+          if (!Number.isFinite(l?.startSeconds) || !Number.isFinite(l?.endSeconds)) return;
+          const start = Math.max(0, Math.min(buffer.duration, l.startSeconds));
+          const end = Math.max(0, Math.min(buffer.duration, l.endSeconds));
+          addLoopMarker(name, start, end, l.label, l.color, l.active !== false);
+        });
       });
       // Restaurer le rendu visuel des marqueurs et boucles pour chaque piste
       project.stems.forEach(name => {

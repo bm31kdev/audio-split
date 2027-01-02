@@ -73,7 +73,7 @@ def staged_project(destination: Path, operation: str):
 
 
 def publish_project(staging: Path, destination: Path, metadata: dict) -> None:
-    validate_project_manifest(metadata, destination, destination.parent.parent.name)
+    metadata = validate_project_manifest(metadata, destination, destination.parent.parent.name)
     write_json_atomic(staging / "project.json", metadata, keep_backup=False)
     promote_staged_project(staging, destination)
 

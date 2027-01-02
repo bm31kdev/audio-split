@@ -7,6 +7,7 @@ import { hasSpatialStyle, MAX_SPATIAL_WAYPOINTS, spatialIntensity, spatialSpeed,
 import { getSmoothingOptions } from './features/smoothing-state.js';
 import { renderRegionVisuals } from './audio/timeline-visuals.js';
 import { timelineSelections } from './audio/timeline-state.js';
+import { getTimelineSelections } from './audio/timeline-edits.js';
 import { addNamedMarker, removeNamedMarker, addLoopMarker, removeLoopMarker, setLoopActive, getActiveLoop, getNamedMarkers, getLoopMarkers, renderTrackMarkers, bindMarkerInteractions } from './audio/timeline-markers.js';
 import { getCurrentPlayheadPosition } from './audio-engine.js';
 
@@ -212,8 +213,9 @@ export function savePayload() {
     timelineOffsets: Object.fromEntries([...trackOffsets]),
     trackOrder: names,
     trackVisibility: Object.fromEntries(names.map(name => [name, isTrackVisible(name)])),
-    namedMarkers: Object.fromEntries(names.map(name => [name, getNamedMarkers(name)])),
-    loopMarkers: Object.fromEntries(names.map(name => [name, getLoopMarkers(name)])),
+    timelineSelections: getTimelineSelections(),
+    namedMarkers: Object.fromEntries(names.map(name => [name, getNamedMarkers(name).map(({ label, timeSeconds, color }) => ({ label, timeSeconds, color }))])),
+    loopMarkers: Object.fromEntries(names.map(name => [name, getLoopMarkers(name).map(({ label, startSeconds, endSeconds, active, color }) => ({ label, startSeconds, endSeconds, active, color }))])),
   };
 }
 
