@@ -191,6 +191,58 @@ export function clearMarkersForTrack(name) {
   timelineLoopMarkers.delete(name);
 }
 
+/**
+ * Met à l'échelle proportionnellement les marqueurs nommés et boucles d'une piste
+ * après un changement de durée du buffer (changement de tempo).
+ * Recalcule timeSeconds / startSeconds / endSeconds = valeur × scale, clampé dans
+ * [0, buffer.duration]. Les boucles conservent startSeconds < endSeconds.
+ * Non destructif : seuls les métadonnées en secondes sont modifiées, le buffer
+ * audio n'est jamais touché.
+ * @param {string} name - Nom de la piste
+ * @param {number} scale - Facteur de mise à l'échelle (newDuration / oldDuration)
+ * @returns {boolean} True si au moins un marqueur ou une boucle a été modifié
+ */
+export function scaleTimelineMarkers(name, scale) {
+  if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('scale must be greater than zero.');
+  const buffer = tracks[name];
+  if (!buffer) return false;
+  const newDuration = buffer.duration;
+  const sample = 1 / buffer.sampleRate;
+  let changed = false;
+
+  // Marqueurs nommés : timeSeconds = valeur × scale, clampé dans [0, newDuration].
+  const namedMap = timelineNamedMarkers.get(name);
+  if (namedMap) {
+    for (const [id, marker] of namedMap) {
+      const nextTime = Math.max(0, Math.min(newDuration, marker.timeSeconds * scale));
+      if (nextTime !== marker.timeSeconds) {
+        if (updateNamedMarker(name, id, { timeSeconds: nextTime })) changed = true;
+      }
+    }
+  }
+
+  // Boucles : startSeconds / endSeconds = valeur × scale, clampé, avec start < end.
+  const loopMap = timelineLoopMarkers.get(name);
+  if (loopMap) {
+    for (const [id, loop] of loopMap) {
+      let start = Math.max(0, Math.min(newDuration, loop.startSeconds * scale));
+      let end = Math.max(0, Math.min(newDuration, loop.endSeconds * scale));
+      if (end - start < sample) {
+        if (end <= 0) {
+          if (removeLoopMarker(name, id)) changed = true;
+          continue;
+        }
+        start = Math.max(0, end - sample);
+      }
+      if (start !== loop.startSeconds || end !== loop.endSeconds) {
+        if (updateLoopMarker(name, id, { startSeconds: start, endSeconds: end })) changed = true;
+      }
+    }
+  }
+
+  return changed;
+}
+
 // ---------------------------------------------------------------------------
 // Normalisation du payload sauvegardé (rétrocompatible).
 // Accepte : undefined/null, un objet { name: [markers] }, ou un tableau

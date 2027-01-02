@@ -605,6 +605,36 @@ export function selectEntireTimeline(name) {
   return setTimelineSelection(name, 0, buffer.duration);
 }
 
+/**
+ * Met à l'échelle proportionnellement la sélection active d'une piste après un
+ * changement de durée du buffer (changement de tempo).
+ * Recalcule startSeconds / endSeconds = valeur × scale, clampé dans [0, buffer.duration].
+ * Non destructif : seule la sélection en mémoire est modifiée, le buffer audio
+ * n'est jamais touché.
+ * @param {string} name - Nom de la piste
+ * @param {number} scale - Facteur de mise à l'échelle (newDuration / oldDuration)
+ * @returns {boolean} True si la sélection a été modifiée
+ */
+export function scaleTimelineSelection(name, scale) {
+  if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('scale must be greater than zero.');
+  const buffer = tracks[name];
+  if (!buffer) return false;
+  const selection = timelineSelections.get(name);
+  if (!selection) return false;
+  const newDuration = buffer.duration;
+  const sample = 1 / buffer.sampleRate;
+  const start = Math.max(0, Math.min(newDuration, selection.startSeconds * scale));
+  let end = Math.max(0, Math.min(newDuration, selection.endSeconds * scale));
+  if (end - start < sample) {
+    clearTimelineSelection(name);
+    return true;
+  }
+  if (start !== selection.startSeconds || end !== selection.endSeconds) {
+    return setTimelineSelection(name, start, end);
+  }
+  return true;
+}
+
 export function synchronizeTimelineSelection(name) {
   const selection = timelineSelections.get(name);
   if (!selection) return { synced: 0, skipped: 0 };

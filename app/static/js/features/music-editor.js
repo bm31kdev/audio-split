@@ -1,4 +1,4 @@
-import { scaleTimelineCutMarkers, setTimelineBaseBuffer } from '../audio-engine.js';
+import { scaleTimelineCutMarkers, scaleTimelineMarkers, scaleTimelineSelection, setTimelineBaseBuffer } from '../audio-engine.js';
 
 export function createMusicEditor({ state: appState, analysisModalReady, deps }) {
   const {
@@ -207,11 +207,17 @@ async function renderTransform(transform, { startPreview = false, sourceJobId } 
     stop();
     Object.keys(rendered).forEach(name => {
       const oldDuration = tracks[name]?.duration || rendered[name].duration;
-      const scale = rendered[name].duration / oldDuration;
+      const newDuration = rendered[name].duration;
+      const scale = oldDuration > 0 ? newDuration / oldDuration : 1;
       scaleTimelineCutMarkers(name, scale);
+      // Remplacer le buffer pour que tracks[name].duration reflète newDuration avant
+      // le scaling des marqueurs, boucles et sélection (qui lisent buffer.duration).
+      tracks[name] = rendered[name];
       const curve = automationByTrack[name];
       if (curve?.points?.length) curve.points = curve.points.map(point => ({ ...point, time: point.time * scale }));
       if (curve?.lanes) Object.values(curve.lanes).forEach(points => points.forEach(point => { point.time *= scale; }));
+      scaleTimelineMarkers(name, scale);
+      scaleTimelineSelection(name, scale);
     });
     Object.keys(tracks).forEach(name => delete tracks[name]);
     Object.entries(rendered).forEach(([name, buffer]) => {
