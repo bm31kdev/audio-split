@@ -36,6 +36,7 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
       const area = track.querySelector('.wave-area');
       area.scrollLeft = 0;
       const pointerX = area.clientWidth * 0.25;
+      const previousContentWidth = area.scrollWidth;
       const bounds = area.getBoundingClientRect();
       area.dispatchEvent(new WheelEvent('wheel', {
         bubbles: true,
@@ -43,7 +44,7 @@ def test_waveform_tick_labels_get_more_precise_when_zoomed(checked_page, studio_
         deltaY: -1,
         clientX: bounds.left + pointerX,
       }));
-      return pointerX / area.scrollWidth;
+      return pointerX / previousContentWidth;
     }""")
     page.wait_for_function("""() => document.querySelector('[data-track="vocals"]').dataset.timelineZoom === '1.25'""")
     # Wait for layout to update (scrollWidth reflects zoomed content width).

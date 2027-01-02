@@ -12,7 +12,8 @@ import { renderTrackMarkers, bindMarkerInteractions } from './timeline-markers.j
 
 export function drawWaveform(name, buffer) {
   // The waveform is drawn only on load/resize; the playhead is a lightweight CSS overlay.
-  const canvas = document.querySelector(`[data-waveform="${name}"]`), ratio = devicePixelRatio || 1;
+  const canvas = document.querySelector(`[data-waveform="${name}"]`);
+  const ratio = Math.max(1, Number(window.devicePixelRatio) || 1);
   if (!canvas) return;
   renderTimelineCutMarkers(name);
   const width = Math.max(120, canvas.clientWidth), height = Math.max(40, canvas.clientHeight);
@@ -20,11 +21,12 @@ export function drawWaveform(name, buffer) {
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
   const ctx = canvas.getContext('2d'), graphHeight = height - 20;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, pixelWidth, pixelHeight);
   const trackOffset = getTrackOffset(name) || 0;
   const offsetX = buffer.duration > 0 ? (trackOffset / buffer.duration) * width : 0;
-  ctx.translate(offsetX, 0);
+  ctx.save();
+  ctx.translate(Math.round(offsetX * ratio), 0);
 
   // When mono mode is on, fold all channels into one combined mono trace drawn
   // full height; otherwise keep the per-channel stereo split (Point 033).
@@ -36,8 +38,8 @@ export function drawWaveform(name, buffer) {
 
   for (let channel = 0; channel < channelCount; channel += 1) {
     const data = monoRequested ? monoData : buffer.getChannelData(channel);
-    const samplesPerPixel = data.length / Math.max(1, width);
-    const pyramid = getPyramidForTrack(name, buffer, channel);
+    const samplesPerPixel = data.length / Math.max(1, pixelWidth);
+    const pyramid = monoRequested ? null : getPyramidForTrack(name, buffer, channel);
     const usePyramid = pyramid && pyramid.levels.length > 0 && samplesPerPixel >= pyramid.baseBlockSize;
     const levelIndex = usePyramid ? getOptimalPyramidLevel(pyramid, samplesPerPixel) : null;
     const bucketSize = usePyramid && levelIndex !== null
@@ -50,10 +52,10 @@ export function drawWaveform(name, buffer) {
 
     ctx.strokeStyle = name === 'vocals' ? '#f2a9e1' : '#8cdbff'; ctx.globalAlpha = .9; ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x < width; x++) {
+    for (let x = 0; x < pixelWidth; x++) {
       let min = 1, max = -1;
-      const startSample = Math.floor((x / width) * data.length);
-      const endSample = Math.floor(((x + 1) / width) * data.length);
+      const startSample = Math.floor((x / pixelWidth) * data.length);
+      const endSample = Math.floor(((x + 1) / pixelWidth) * data.length);
       const range = getMinMaxFromPyramid(pyramid, data, startSample, endSample, levelIndex);
       if (range) {
         min = range.min;
@@ -67,14 +69,15 @@ export function drawWaveform(name, buffer) {
           if (value > max) max = value;
         }
       }
-      const y1 = channelOffsetY + (1 + min) * channelGraphHeight / 2;
-      const y2 = channelOffsetY + (1 + max) * channelGraphHeight / 2;
+      const y1 = (channelOffsetY + (1 + min) * channelGraphHeight / 2) * ratio;
+      const y2 = (channelOffsetY + (1 + max) * channelGraphHeight / 2) * ratio;
       ctx.moveTo(x, y1); ctx.lineTo(x, y2);
     }
     ctx.stroke();
   }
 
-  ctx.translate(-offsetX, 0);
+  ctx.restore();
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.globalAlpha = .42; ctx.strokeStyle = '#69717e'; ctx.fillStyle = '#aeb5c0'; ctx.font = '9px DM Mono, monospace'; ctx.lineWidth = 1;
   const stepSeconds = tickStep(buffer.duration, width);
   const tickRatio = buffer.duration / stepSeconds;
@@ -204,9 +207,23 @@ export function bindTrackTimelineZoom() {
     if (buffer) drawWaveform(name, buffer);
     updatePlayheads();
   };
+  const redrawIfBackingStoreChanged = track => {
+    const name = track?.dataset.track;
+    const canvas = name ? track.querySelector(`[data-waveform="${name}"]`) : null;
+    const buffer = name ? tracks[name] : null;
+    if (!canvas || !buffer) return;
+    const ratio = Math.max(1, Number(window.devicePixelRatio) || 1);
+    const expectedWidth = Math.round(Math.max(120, canvas.clientWidth) * ratio);
+    const expectedHeight = Math.round(Math.max(40, canvas.clientHeight) * ratio);
+    if (canvas.width !== expectedWidth || canvas.height !== expectedHeight) drawWaveform(name, buffer);
+  };
   let observer = tracksRoot._timelineZoomObserver;
   if (!observer) {
-    observer = new ResizeObserver(entries => entries.forEach(entry => updatePinnedControls(entry.target.closest('[data-track]'))));
+    observer = new ResizeObserver(entries => entries.forEach(entry => {
+      const track = entry.target.closest('[data-track]');
+      updatePinnedControls(track);
+      redrawIfBackingStoreChanged(track);
+    }));
     tracksRoot._timelineZoomObserver = observer;
   }
   observer.disconnect();
@@ -228,6 +245,12 @@ export function bindTrackTimelineZoom() {
     track.querySelector('[data-timeline-zoom-in]')?.addEventListener('click', () => applyTimelineZoom(track, 1));
   });
   tracksRoot.querySelectorAll('[data-track]').forEach(updatePinnedControls);
+  if (!tracksRoot._timelineWaveformResizeBound) {
+    tracksRoot._timelineWaveformResizeBound = true;
+    window.addEventListener('resize', () => {
+      tracksRoot.querySelectorAll('[data-track]').forEach(redrawIfBackingStoreChanged);
+    });
+  }
   tracksRoot.onwheel = event => {
     if (!event.ctrlKey) return;
     const track = event.target.closest?.('[data-track]');
